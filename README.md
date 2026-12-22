@@ -21,6 +21,6 @@ Cuando haya una versión nueva, el widget te avisa y la instalas con un toque.
 ## Qué hay aquí
 
 - `Gastos-para-instalar.zip`: instalador, guía, Excel vacío y scripts.
-- `gastos.json` y `version.json`: la versión 2, que descarga **Gastos-Actualizar**.
+- `gastos.json` y `version.json`: la versión 3, que descarga **Gastos-Actualizar**.
 
 Se genera solo; no lo edites a mano.

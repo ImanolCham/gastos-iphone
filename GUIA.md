@@ -9,7 +9,7 @@ Calcula una media hora. Hazlo en orden: cada paso necesita el anterior.
 - **Gastos.xlsx**: tu Excel, vacío.
 - **Instalar-Gastos.scriptable**: el instalador. Lleva dentro todos los scripts.
 - **Instalar-Gastos.txt**: el mismo instalador en texto, por si el otro no se abre.
-- **Scripts/**: los 23 scripts sueltos. No los necesitas si el instalador funciona.
+- **Scripts/**: los 27 scripts sueltos. No los necesitas si el instalador funciona.
 
 ## Qué necesitas
 
@@ -55,7 +55,7 @@ Primero, el atajo. Si al terminar **Gastos-Alta** te salió **Añadir el atajo d
    - `importe`
    - `tarjeta`
 3. En el valor de cada una, pon la variable **Entrada del atajo**. Tócala y elige el dato que corresponde: comercio, importe o tarjeta.
-4. Añade la acción de Scriptable **Run Script**. Elige el script **Gastos-Registrar**, pon el diccionario como parámetro (**Parameter**) y activa **Run In App**.
+4. Añade la acción de Scriptable **Run Script**. Elige el script **Gastos-Registrar** y toca la flecha para ver las opciones. En **Input Type** elige **Dictionary or List (JSON)**, en **JSON Input** pon la variable **Diccionario**, y activa **Allow Long Running** y **Open When Run**. En versiones antiguas de Scriptable solo verás **Parameter**, donde va el diccionario, y **Run In App**, que hay que activar.
 
 Después, la automatización:
 
@@ -114,8 +114,21 @@ Al tocarlo se abre Scriptable un momento: iOS no permite hacerlo sin salir del w
 - **Bizum, transferencias, compras por internet e ingresos:** toca el widget.
 - **Para que otra persona use el mismo Excel:** ejecuta **Gastos-Compartir** y mándale el enlace. Podrá ver y cambiar todo el archivo.
 - **Para elegir qué sale en el widget del mes:** ejecuta **Gastos-Barras** y toca hasta 8 filas en el orden en que quieras verlas. En el mediano salen las dos primeras.
+- **Flechas ▲ ▼ en el widget grande:** cuánto más o menos llevas que el mes pasado a estas alturas. Salen cuando ya tienes apuntado el mes anterior entero.
+- **Para poner límites realistas:** ejecuta **Gastos-Limites**. Te propone uno por grupo según tus tres últimos meses; marcas los que quieras y puedes cambiar la cantidad.
+- **Para lo que se repite cada mes:** ejecuta **Gastos-Fijos** y añádelo con su día. Se apunta solo. No pongas lo que pagas con Apple Pay ni lo que el Excel ya cuenta, como el alquiler.
+- **Copia de seguridad:** el widget del mes guarda una copia del Excel cada semana en la carpeta **Copias de Gastos** de tu OneDrive, y conserva las 8 últimas. Para hacer una ya o ver la fecha de la última, ejecuta **Gastos-Copia**.
 - **Para actualizar los scripts:** cuando el widget diga **Hay versión nueva**, tócalo y luego **Actualizar**. También puedes ejecutar **Gastos-Actualizar** en Scriptable. No pierdes nada: antes se guarda una copia.
 - **Sin conexión:** el pago se guarda en el iPhone y se envía más tarde.
+
+## Apuntar con Siri
+
+1. En **Atajos**, crea uno nuevo y llámalo `Nuevo gasto`.
+2. Añade **Dictar texto**.
+3. Añade la acción de Scriptable **Run Script**, elige **Gastos-Voz** y toca la flecha para ver las opciones. En **Input Type** elige el tipo de texto y pon **Texto dictado** como entrada. Desactiva **Open When Run**.
+4. Añade **Leer texto** con el resultado de Run Script.
+
+Di «Oye Siri, nuevo gasto» y, cuando escuche, «12 euros en cena» o «30 euros en cena a medias». Si no sabe la categoría, queda en **Sin categoría**. Para probarlo sin Siri, ejecuta **Gastos-Voz** y escribe la frase.
 
 ## Para que no se rompa
 
@@ -131,4 +144,4 @@ Al tocarlo se abre Scriptable un momento: iOS no permite hacerlo sin salir del w
 - **El widget tiene una hora vieja arriba y ningún aviso:** el iPhone no lo está refrescando. Ejecuta **Gastos-Widget** en Scriptable o quita el widget y vuelve a ponerlo.
 - **Pagas y no pregunta nada:** en Atajos, mira que la automatización esté en **Ejecutar inmediatamente** y con tu tarjeta marcada.
 - **El importe o el comercio salen mal:** revisa el diccionario del paso 4. Casi siempre es una variable mal elegida.
-- **El instalador no funciona:** añade a Scriptable los 23 archivos de la carpeta **Scripts**, sin cambiarles el nombre, y sigue por el paso 3.
+- **El instalador no funciona:** añade a Scriptable los 27 archivos de la carpeta **Scripts**, sin cambiarles el nombre, y sigue por el paso 3.
