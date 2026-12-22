@@ -87,13 +87,9 @@ En el campo **Parameter** del widget puedes escribir un año, por ejemplo `2027`
 
 ### El botón de actualizar
 
-Cada widget lleva arriba a la derecha un botón **↻** con la hora de los datos. Para que funcione, crea una vez este atajo:
+Cada widget lleva arriba a la derecha un botón **↻** con la hora de los datos. Tócalo y se vuelve a leer el Excel sin salir de la pantalla de inicio. No hay que configurar nada.
 
-1. En **Atajos**, toca **+** y ponle de nombre exactamente `Actualizar gastos`.
-2. Añade la acción de Scriptable **Refresh All Widgets**.
-3. Añade **Esperar**, con 3 segundos, y después **Ir a la pantalla de inicio**. Si no encuentras esta última, déjalo sin ella y vuelve tú.
-
-Al tocarlo se abre Scriptable un momento: iOS no permite hacerlo sin salir del widget.
+Necesita Scriptable 1.8 o posterior. Si al tocarlo dice que no encuentra el atajo «Actualizar gastos», actualiza Scriptable en el App Store.
 
 ## 6. Pruébalo
 
