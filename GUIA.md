@@ -1,0 +1,133 @@
+# Gastos: guía de instalación
+
+Con esto, cada vez que pagas con Apple Pay el iPhone te pregunta qué era y lo apunta en tu Excel. Un widget te enseña cómo va el mes.
+
+Calcula una media hora. Hazlo en orden: cada paso necesita el anterior.
+
+## Qué hay en la carpeta
+
+- **Gastos.xlsx**: tu Excel, vacío.
+- **Instalar-Gastos.scriptable**: el instalador. Lleva dentro todos los scripts.
+- **Instalar-Gastos.txt**: el mismo instalador en texto, por si el otro no se abre.
+- **Scripts/**: los 22 scripts sueltos. No los necesitas si el instalador funciona.
+
+## Qué necesitas
+
+- Un iPhone con Apple Pay y iCloud Drive activado.
+- Una cuenta personal de Microsoft (Outlook, Hotmail o similar). Las de trabajo o estudios no sirven.
+- Las apps **Scriptable**, **Atajos**, **OneDrive** y **Excel**. Son gratis. Abre Scriptable una vez después de instalarla.
+
+Si has recibido un ZIP, guárdalo en la app **Archivos** y tócalo: se crea la carpeta con todo.
+
+## 1. Prepara el Excel
+
+1. Sube **Gastos.xlsx** a tu OneDrive y ábrelo desde ahí. Es más cómodo hacerlo en un ordenador.
+2. En la hoja **Empezar**, escribe tu nombre y tus saldos. Rellena solo las casillas amarillas.
+3. En la hoja **Presupuesto**, pon lo que ingresas y lo que esperas gastar al mes. Escribe en la columna 2027: los otros años la copian.
+4. Espera a que se guarde y ciérralo.
+
+## 2. Instala los scripts
+
+1. En **Archivos**, toca **Instalar-Gastos.scriptable**. Si no se abre en Scriptable, usa el botón de compartir y elige Scriptable.
+2. Añádelo a tus scripts.
+3. En Scriptable, toca **Instalar-Gastos** para ejecutarlo. Debe salir **«Listo»**.
+4. Ya puedes borrar Instalar-Gastos.
+
+**Si no se abre:** abre **Instalar-Gastos.txt**, selecciona todo y cópialo. En Scriptable toca **+**, pégalo en el editor vacío y toca **▶**.
+
+## 3. Conecta tu Excel
+
+1. En Scriptable, toca **Gastos-Alta**.
+2. Elige **En mi OneDrive**.
+3. Toca **Abrir**, pega el código (ya está copiado) y entra con tu cuenta de Microsoft. Te pedirá permiso para leer y cambiar tus archivos: lo necesita para escribir en el Excel.
+4. Vuelve a Scriptable y toca **Sí, ya está**.
+5. Deja el nombre **Gastos**, acepta y elige tu archivo.
+
+Debe salir **«Listo»** con tu nombre. La conexión se guarda solo en tu iPhone.
+
+## 4. Haz que salte al pagar
+
+Primero, el atajo. Si al terminar **Gastos-Alta** te salió **Añadir el atajo de los pagos** y lo añadiste, pasa a la automatización. Si no, créalo:
+
+1. En **Atajos**, crea uno nuevo y llámalo **Registrar pago**.
+2. Añade la acción **Diccionario** con tres entradas de tipo texto. Escribe las claves así, en minúsculas:
+   - `comercio`
+   - `importe`
+   - `tarjeta`
+3. En el valor de cada una, pon la variable **Entrada del atajo**. Tócala y elige el dato que corresponde: comercio, importe o tarjeta.
+4. Añade la acción de Scriptable **Run Script**. Elige el script **Gastos-Registrar**, pon el diccionario como parámetro (**Parameter**) y activa **Run In App**.
+
+Después, la automatización:
+
+1. En la pestaña **Automatización**, crea una nueva de tipo **Transacción**.
+2. Marca tus tarjetas y elige **Ejecutar inmediatamente**.
+3. Ponle el atajo **Registrar pago**.
+
+## 5. Pon el widget
+
+1. Mantén pulsada la pantalla de inicio y añade un widget de **Scriptable**, mediano o grande.
+2. Mantén pulsado el widget, toca **Editar widget** y en **Script** elige **Gastos-Widget**.
+
+El mediano enseña ingresos, gastos, ahorro, ocio y ropa. El grande añade el resto de categorías.
+
+Hay otros dos con gráficas. Se añaden igual, en mediano o grande, eligiendo otro script:
+
+- **Gastos-Anual**: ingresos en verde y gastos en rojo de cada mes. Encima, lo ahorrado en miles de euros; a la derecha, los totales del año hasta hoy. Los meses que faltan salen más claros, con lo que prevé el Excel.
+- **Gastos-Dinero**: tu dinero total desde el primer mes con datos. La línea discontinua es lo que prevé el Excel.
+
+Antes de ponerlos, ejecuta cada uno una vez en Scriptable: la primera lectura es la más lenta.
+
+En el campo **Parameter** del widget puedes escribir un año, por ejemplo `2027`. En Gastos-Dinero es desde cuándo empezar, y también vale con mes: `5/2027`.
+
+### Los tres en el mismo sitio
+
+1. Añade tres widgets de Scriptable del mismo tamaño y elige el script de cada uno.
+2. Con la pantalla temblando, arrastra uno encima de otro y luego el tercero encima de los dos. iOS los junta en un grupo y los ves deslizando.
+3. Para que no cambien solos, mantén pulsado el grupo, toca **Editar grupo** y desactiva la rotación inteligente.
+
+### El botón de actualizar
+
+Cada widget lleva arriba a la derecha un botón **↻** con la hora de los datos. Para que funcione, crea una vez este atajo:
+
+1. En **Atajos**, toca **+** y ponle de nombre exactamente `Actualizar gastos`.
+2. Añade la acción de Scriptable **Refresh All Widgets**.
+3. Añade **Esperar**, con 3 segundos, y después **Ir a la pantalla de inicio**. Si no encuentras esta última, déjalo sin ella y vuelve tú.
+
+Al tocarlo se abre Scriptable un momento: iOS no permite hacerlo sin salir del widget.
+
+## 6. Pruébalo
+
+1. Toca el widget y añade un gasto de 1 €.
+2. Abre el Excel: tiene que estar en la hoja **Movimientos**. Luego borra el contenido de esa fila, sin tocar las columnas con fórmula.
+3. En tu próximo pago con Apple Pay, comprueba que sale la pregunta.
+
+## El día a día
+
+- **Al pagar:** eliges la categoría y, si hace falta, cómo se reparte. Con el tiempo aprende tus comercios y los apunta sin preguntar.
+- **Si vuelves a un sitio:** el primer botón repite la categoría y el reparto de la última vez.
+- **Si te acercas a un límite:** el aviso del gasto te dice cuánto te queda o cuánto llevas.
+- **El día 1 a las 10:00:** te llega cómo fue el mes. Tócalo para ver el detalle, o ejecuta **Gastos-Resumen** cuando quieras.
+- **Si no contestas o tocas «Luego»:** se guarda como «Sin categoría». A las 20:00 te lo recuerda.
+- **Si no quieres apuntar un pago:** elige **Eliminar: no lo apuntes**. No va a ningún sitio.
+- **Para clasificar o eliminar pagos pendientes:** ejecuta **Gastos-Revisar** en Scriptable, o toca el aviso de «sin categoría» del widget. Con **Eliminar varios…** marcas los que quieras y los quitas de una vez.
+- **Para corregir un gasto ya apuntado:** ejecuta **Gastos-Revisar** y elige **Cambiar uno ya apuntado…** (si no hay pendientes, la lista sale directamente). Verás los de este mes y el pasado, y puedes cambiar la categoría, el reparto o el importe, o eliminarlo.
+- **Bizum, transferencias, compras por internet e ingresos:** toca el widget.
+- **Para que otra persona use el mismo Excel:** ejecuta **Gastos-Compartir** y mándale el enlace. Podrá ver y cambiar todo el archivo.
+- **Para actualizar los scripts:** cuando el widget diga **Hay versión nueva**, tócalo y luego **Actualizar**. También puedes ejecutar **Gastos-Actualizar** en Scriptable. No pierdes nada: antes se guarda una copia.
+- **Sin conexión:** el pago se guarda en el iPhone y se envía más tarde.
+
+## Para que no se rompa
+
+- No cambies el nombre de las hojas del Excel.
+- No añadas, quites ni muevas columnas en **Movimientos**.
+- Si mueves el Excel, le cambias el nombre o cambias el tuyo, ejecuta otra vez **Gastos-Alta**.
+
+## Si algo falla
+
+- **«No encuentro ningún Excel»:** comprueba que está en el OneDrive de la misma cuenta con la que has entrado. Si acabas de subirlo, espera un minuto.
+- **«Aún no está conectado»:** toca **Abrir la página otra vez**, pega el código y acepta hasta que diga que ya puedes cerrar. Entrar en tu cuenta sin poner el código no basta.
+- **El widget enseña un aviso abajo:** dice por qué no puede leer el Excel. Si pone «Toca», tócalo para arreglarlo. Si pone «Se reintenta solo», espera.
+- **El widget tiene una hora vieja arriba y ningún aviso:** el iPhone no lo está refrescando. Ejecuta **Gastos-Widget** en Scriptable o quita el widget y vuelve a ponerlo.
+- **Pagas y no pregunta nada:** en Atajos, mira que la automatización esté en **Ejecutar inmediatamente** y con tu tarjeta marcada.
+- **El importe o el comercio salen mal:** revisa el diccionario del paso 4. Casi siempre es una variable mal elegida.
+- **El instalador no funciona:** añade a Scriptable los 22 archivos de la carpeta **Scripts**, sin cambiarles el nombre, y sigue por el paso 3.
