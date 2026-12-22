@@ -9,7 +9,7 @@ Calcula una media hora. Hazlo en orden: cada paso necesita el anterior.
 - **Gastos.xlsx**: tu Excel, vacío.
 - **Instalar-Gastos.scriptable**: el instalador. Lleva dentro todos los scripts.
 - **Instalar-Gastos.txt**: el mismo instalador en texto, por si el otro no se abre.
-- **Scripts/**: los 22 scripts sueltos. No los necesitas si el instalador funciona.
+- **Scripts/**: los 23 scripts sueltos. No los necesitas si el instalador funciona.
 
 ## Qué necesitas
 
@@ -113,6 +113,7 @@ Al tocarlo se abre Scriptable un momento: iOS no permite hacerlo sin salir del w
 - **Para corregir un gasto ya apuntado:** ejecuta **Gastos-Revisar** y elige **Cambiar uno ya apuntado…** (si no hay pendientes, la lista sale directamente). Verás los de este mes y el pasado, y puedes cambiar la categoría, el reparto o el importe, o eliminarlo.
 - **Bizum, transferencias, compras por internet e ingresos:** toca el widget.
 - **Para que otra persona use el mismo Excel:** ejecuta **Gastos-Compartir** y mándale el enlace. Podrá ver y cambiar todo el archivo.
+- **Para elegir qué sale en el widget del mes:** ejecuta **Gastos-Barras** y toca hasta 8 filas en el orden en que quieras verlas. En el mediano salen las dos primeras.
 - **Para actualizar los scripts:** cuando el widget diga **Hay versión nueva**, tócalo y luego **Actualizar**. También puedes ejecutar **Gastos-Actualizar** en Scriptable. No pierdes nada: antes se guarda una copia.
 - **Sin conexión:** el pago se guarda en el iPhone y se envía más tarde.
 
@@ -130,4 +131,4 @@ Al tocarlo se abre Scriptable un momento: iOS no permite hacerlo sin salir del w
 - **El widget tiene una hora vieja arriba y ningún aviso:** el iPhone no lo está refrescando. Ejecuta **Gastos-Widget** en Scriptable o quita el widget y vuelve a ponerlo.
 - **Pagas y no pregunta nada:** en Atajos, mira que la automatización esté en **Ejecutar inmediatamente** y con tu tarjeta marcada.
 - **El importe o el comercio salen mal:** revisa el diccionario del paso 4. Casi siempre es una variable mal elegida.
-- **El instalador no funciona:** añade a Scriptable los 22 archivos de la carpeta **Scripts**, sin cambiarles el nombre, y sigue por el paso 3.
+- **El instalador no funciona:** añade a Scriptable los 23 archivos de la carpeta **Scripts**, sin cambiarles el nombre, y sigue por el paso 3.
