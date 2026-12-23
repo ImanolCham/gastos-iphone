@@ -85,6 +85,24 @@ async function hayVersionNueva(ahora) {
   }
 }
 
+// grande: hay sitio para todo (también al abrirlo en la app). alta: el grande vertical, que existe desde iOS 27.
+function tamano() {
+  const alta = config.widgetFamily === "extraLargePortrait";
+  return { alta, grande: alta || config.widgetFamily === "large" || !config.runsInWidget };
+}
+
+// El widget vacío y su tamaño por dentro. script: el que se abre al tocarlo.
+function marco(script) {
+  const w = new ListWidget();
+  w.backgroundColor = FONDO;
+  w.setPadding(12, 12, 12, 12);
+  w.url = `scriptable:///run?scriptName=${script}`;
+  w.refreshAfterDate = new Date(Date.now() + 60 * 60 * 1000);
+  const pantalla = Math.min(Device.screenSize().width, Device.screenSize().height); // el widget crece con ella
+  const { grande, alta } = tamano();
+  return { w, grande, alta, ancho: Math.floor(pantalla * 0.84) - 24, alto: Math.floor(pantalla * (alta ? 1.36 : grande ? 0.88 : 0.385)) - 24 };
+}
+
 // Lo común de las gráficas: qué se pide en Parameter, los datos y el widget con su cabecera. Devuelve null si no hay datos.
 async function prepararGrafica(script) {
   const CONFIG = perfilMod.config();
@@ -95,20 +113,49 @@ async function prepararGrafica(script) {
   const { resumen, motivo } = await leerExcel(envio.actualizarHistorico(suModo, !enWidget), enWidget ? TIEMPO_RED_MS : TIEMPO_EN_APP_MS);
   const historico = resumen || (await io.leerResumen(`historico-${suModo}`));
   const generado = historico ? historico.generado : null;
-  const w = new ListWidget();
-  w.backgroundColor = FONDO;
-  w.setPadding(12, 12, 12, 12);
-  w.url = `scriptable:///run?scriptName=${script}`;
-  w.refreshAfterDate = new Date(Date.now() + 60 * 60 * 1000);
-  const pantalla = Math.min(Device.screenSize().width, Device.screenSize().height); // el widget crece con ella
-  const grande = config.widgetFamily === "large" || !enWidget;
   return {
-    w, anio, desde, ahora, grande, puntos: lib.unirHistorico(historico), aviso: lib.avisoParada(motivo, generado, ahora),
+    ...marco(script), anio, desde, ahora, puntos: lib.unirHistorico(historico), objetivo: lib.objetivoAhorro(historico && historico.objetivo), aviso: lib.avisoParada(motivo, generado, ahora),
     quien: modo ? { juntos: " · JUNTOS", persona1: ` · ${CONFIG.persona1.toUpperCase()}`, persona2: ` · ${CONFIG.persona2.toUpperCase()}` }[modo] : "",
     hora: generado ? `act. ${lib.horaDatos(generado, ahora)}` : "sin datos",
-    ancho: Math.floor(pantalla * 0.84) - 24,
-    alto: Math.floor(pantalla * (grande ? 0.88 : 0.385)) - 24,
   };
+}
+
+function trazo(dc, puntos, color, grosor) {
+  if (puntos.length < 2) return;
+  const p = new Path();
+  p.move(new Point(...puntos[0]));
+  for (const q of puntos.slice(1)) p.addLine(new Point(...q));
+  dc.addPath(p);
+  dc.setStrokeColor(color);
+  dc.setLineWidth(grosor);
+  dc.strokePath();
+}
+
+// DrawContext no tiene línea discontinua: se corta la línea en tramos de 4 puntos con huecos de 3.
+function discontinua(dc, puntos, color, grosor) {
+  let recorrido = 0;
+  for (let i = 1; i < puntos.length; i++) {
+    const [x0, y0] = puntos[i - 1];
+    const [x1, y1] = puntos[i];
+    const largo = Math.hypot(x1 - x0, y1 - y0);
+    let hecho = 0;
+    while (hecho < largo) {
+      const enCiclo = (recorrido + hecho) % 7;
+      const fin = Math.min(largo, hecho + (enCiclo < 4 ? 4 : 7) - enCiclo + 0.001);
+      const en = (k) => [x0 + ((x1 - x0) * k) / largo, y0 + ((y1 - y0) * k) / largo];
+      if (enCiclo < 4) trazo(dc, [en(hecho), en(fin)], color, grosor);
+      hecho = fin;
+    }
+    recorrido += largo;
+  }
+}
+
+function etiqueta(dc, contenido, x, y, ancho, alinear) {
+  dc.setFont(Font.systemFont(9));
+  dc.setTextColor(new Color(GRIS));
+  if (alinear === "derecha") dc.setTextAlignedRight();
+  else dc.setTextAlignedCenter();
+  dc.drawTextInRect(contenido, new Rect(x, y, ancho, 12));
 }
 
 // Al tocar ↻ el script se ejecuta dos veces: una por el toque, en la que no hay nada que hacer, y otra para dibujar.
@@ -131,4 +178,4 @@ function imagen(pila, dc, ancho, alto) {
   pila.addImage(dc.getImage()).imageSize = new Size(ancho, alto);
 }
 
-module.exports = { TINTA, TENUE, FONDO, GRIS, VERDE, ROJO, AZUL, texto, pastilla, botonActualizar, leerExcel, hayVersionNueva, prepararGrafica, soloToque, mostrar, lienzo, imagen };
+module.exports = { TINTA, TENUE, FONDO, GRIS, VERDE, ROJO, AZUL, texto, pastilla, botonActualizar, leerExcel, hayVersionNueva, TIEMPO_RED_MS, TIEMPO_EN_APP_MS, tamano, marco, trazo, discontinua, etiqueta, prepararGrafica, soloToque, mostrar, lienzo, imagen };

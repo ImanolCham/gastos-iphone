@@ -2,6 +2,10 @@
 
 Pagas con Apple Pay, el iPhone te pregunta qué era y lo apunta en tu propio Excel. Un widget te enseña cómo va el mes.
 
+- **Gastos:** categoría, reparto con otra persona, límites y gastos fijos.
+- **Ahorro:** pones un objetivo y las gráficas te dicen cuánto puedes gastar.
+- **Inversiones**, si quieres: das de alta tus fondos y ETF con su ISIN y ves cada día cuánto valen.
+
 ## Instalarlo
 
 1. En el iPhone, descarga **[Gastos-para-instalar.zip](https://github.com/ImanolCham/gastos-iphone/raw/main/Gastos-para-instalar.zip)** y ábrelo en la app Archivos. No necesitas cuenta de GitHub.
@@ -31,7 +35,7 @@ No subas tu Excel a GitHub: una copia hecha con Fork es pública. Pásaselo solo
 ## Qué hay aquí
 
 - `Gastos-para-instalar.zip`: instalador, guía, Excel vacío y scripts.
-- `gastos.json` y `version.json`: la versión 7, que descarga **Gastos-Actualizar**.
+- `gastos.json` y `version.json`: la versión 8, que descarga **Gastos-Actualizar**.
 - `automatizacion/`: el código de los scripts y la herramienta para adaptar un Excel. `CLAUDE.md` y `.claude/`: las instrucciones para Claude.
 
 Se genera solo; no lo edites a mano.

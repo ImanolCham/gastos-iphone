@@ -3,9 +3,9 @@
 // icon-color: deep-green; icon-glyph: user-plus;
 // Alta de este iPhone: inicia sesión con Microsoft, elige el Excel y, si es de dos personas, pregunta quién eres.
 // Se puede repetir para cambiar de Excel; si algo falla, se queda como estaba.
-const lib = importModule("gastos-lib");
 const io = importModule("gastos-io");
 const graph = importModule("gastos-graph");
+const envio = importModule("gastos-envio");
 const perfilMod = importModule("gastos-perfil");
 const ui = importModule("gastos-ui");
 
@@ -57,6 +57,7 @@ async function elegirPersona(config) {
 }
 
 async function main() {
+  if (graph.pausa()) return ui.avisarError("El Excel está en pausa. Ejecuta Gastos-Pausa para reanudar o para cambiar de Excel.");
   const deQuien = await elegir("Alta de Gastos", "¿Dónde está el Excel?", ["En mi OneDrive", "Me lo han compartido"]);
   if (deQuien === -1) return;
   const conexionAnterior = graph.copiarConexion();
@@ -69,17 +70,11 @@ async function main() {
     const direccion = deQuien === 0 ? await elegirLibroPropio() : await elegirLibroCompartido();
     if (!direccion) return;
     graph.fijarLibro(direccion);
-    const hojas = await graph.leerNombresHojas();
-    const nombres = await graph.leerPersonas();
-    const movimientos = nombres.FichaGastos ? JSON.parse(nombres.FichaGastos).hoja : "Movimientos";
-    if (!hojas.includes(movimientos)) throw new Error("Ese Excel no tiene la hoja «Movimientos»: no es el de gastos.");
-    const config = lib.configDesdeLibro(nombres, hojas, perfilMod.original());
+    const libro = await envio.configDelLibro();
+    const { config } = libro;
     const soy = await elegirPersona(config);
     if (!soy) return;
-    config.soy = soy;
-    perfil = lib.perfilDesde(config);
-    const hoja = lib.hojaDe(config, perfil.modo, new Date().getFullYear());
-    if (!hojas.includes(hoja)) throw new Error(`Al Excel le falta la pestaña «${hoja}».`);
+    perfil = envio.ponerPersona(libro, soy);
     const n = (await graph.leerTabla()).filter((f) => f.id).length;
     perfilMod.guardarConfig(config);
     io.guardarResumen({}, "copia"); // puede ser otro Excel: su copia semanal empieza de cero

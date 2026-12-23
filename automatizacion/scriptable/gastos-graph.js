@@ -9,6 +9,7 @@ const K_REFRESH = "gastos_refresh";
 const K_ACCESO = "gastos_acceso";
 const K_LIBRO = "gastos_libro_base";
 const K_ALCANCE = "gastos_alcance";
+const K_PAUSA = "gastos_pausa"; // desde cuándo no se toca el Excel (Gastos-Pausa)
 
 // codigo: por qué se ha parado, para el aviso del widget (lib.motivoParada).
 class SinSesion extends Error {
@@ -56,7 +57,31 @@ function haySesion() {
   return Keychain.contains(K_REFRESH);
 }
 
+// Todo lo que va al Excel pide antes la sesión, así que basta con pararlo ahí (tokenAcceso).
+let saltandoPausa = false;
+
+function pausa() {
+  return Keychain.contains(K_PAUSA) ? new Date(Keychain.get(K_PAUSA)) : null;
+}
+
+function ponerPausa(desde) {
+  if (desde) Keychain.set(K_PAUSA, desde.toISOString());
+  else if (Keychain.contains(K_PAUSA)) Keychain.remove(K_PAUSA);
+}
+
+// Solo para este script, mientras compara los dos Excel.
+function saltarPausa(si) {
+  saltandoPausa = si;
+}
+
+let libroDePaso = null; // otro Excel que se está mirando, sin cambiar el elegido
+
+function mirarLibro(direccion) {
+  libroDePaso = direccion;
+}
+
 function baseLibro() {
+  if (libroDePaso) return libroDePaso;
   if (Keychain.contains(K_LIBRO)) return Keychain.get(K_LIBRO);
   // El móvil que ya funcionaba antes de que el alta guardara la dirección va por la ruta del archivo.
   const perfilMod = importModule("gastos-perfil");
@@ -136,6 +161,7 @@ async function iniciarSesion(tipo) {
 }
 
 async function tokenAcceso() {
+  if (pausa() && !saltandoPausa) throw new SinSesion("El Excel está en pausa. Para reanudarlo, ejecuta Gastos-Pausa.", "pausa");
   if (Keychain.contains(K_ACCESO)) {
     try {
       const a = JSON.parse(Keychain.get(K_ACCESO));
@@ -237,7 +263,7 @@ async function crearEnlace() {
   return r.link.webUrl;
 }
 
-const CAMPOS_ARCHIVO = "$select=id,name,folder,parentReference";
+const CAMPOS_ARCHIVO = "$select=id,name,folder,parentReference,lastModifiedDateTime";
 const MAX_CARPETAS = 40;
 
 // Archivos de la raíz del OneDrive y de sus carpetas (un nivel).
@@ -253,11 +279,11 @@ async function archivosCercanos() {
   return raiz.concat(...dentro);
 }
 
-// Libros de Excel del OneDrive propio cuyo nombre contiene el texto: [{ nombre, carpeta, direccion }].
+// Libros de Excel del OneDrive propio cuyo nombre contiene el texto (vacío: todos los cercanos): [{ nombre, carpeta, direccion, modificado }].
 // El buscador de OneDrive llega a más carpetas pero se deja archivos, así que se mira también a mano.
 async function buscarLibros(nombre) {
   const q = encodeURIComponent(String(nombre).replace(/'/g, "''"));
-  const buscador = pedirGraph(`/me/drive/root/search(q='${q}')?${CAMPOS_ARCHIVO}&$top=50`).then((r) => r.value || []);
+  const buscador = !nombre ? [] : pedirGraph(`/me/drive/root/search(q='${q}')?${CAMPOS_ARCHIVO}&$top=50`).then((r) => r.value || []);
   const partes = await Promise.allSettled([archivosCercanos(), buscador]);
   if (partes.every((p) => p.status === "rejected")) throw partes[0].reason;
   const vistos = new Map();
@@ -266,8 +292,14 @@ async function buscarLibros(nombre) {
   for (const x of partes.flatMap((p) => p.value || [])) {
     if (/\.xlsx$/i.test(x.name) && !importModule("gastos-lib").esCopia(x.name) && x.parentReference && x.parentReference.driveId && !vistos.has(x.id)) vistos.set(x.id, x);
   }
-  return [...vistos.values()].map((x) => ({ nombre: x.name, direccion: direccionLibro(x),
+  return [...vistos.values()].map((x) => ({ nombre: x.name, direccion: direccionLibro(x), modificado: x.lastModifiedDateTime || "",
     carpeta: decodeURIComponent(String(x.parentReference.path || "").split("root:")[1] || "") }));
+}
+
+// Cuándo se cambió por última vez el Excel elegido, o null si no se sabe.
+async function modificado() {
+  const { lastModifiedDateTime } = await llamar("GET", "?$select=lastModifiedDateTime", undefined, baseLibro().replace(/:?\/workbook$/, ""));
+  return lastModifiedDateTime ? new Date(lastModifiedDateTime) : null;
 }
 
 // Correo de la cuenta con la que se ha entrado, para enseñarlo cuando no aparece el Excel; null si no se sabe.
@@ -473,7 +505,70 @@ async function borrarCopia({ unidad }, copia) { // va a la papelera de OneDrive
   await llamar("DELETE", "", undefined, `${unidad}/${copia.id}`);
 }
 
-module.exports = { leerFormulaNombre, escribirNombre, carpetaCopias, leerCopias, pedirCopia, falloCopia, borrarCopia, CARPETA_COPIAS,
+// ---- Otras tablas y pestañas (inversiones)
+const rutaHoja = (hoja) => `/worksheets('${encodeURIComponent(hoja.replace(/'/g, "''"))}')`;
+const rutaRango = (hoja, rango) => `${rutaHoja(hoja)}/range(address='${rango}')`;
+
+// { valores, primera }: las filas de una tabla y el número de la primera en su hoja. codigo «sinTabla» si el libro no la tiene.
+async function leerCuerpo(tabla) {
+  try {
+    const r = await llamar("GET", `/tables/${tabla}/dataBodyRange?$select=values,address`);
+    return { valores: r.values, primera: Number(r.address.split("!").pop().match(/\d+/)[0]) };
+  } catch (e) {
+    if (e.estado === 404 && (await leerNombresHojas().catch(() => [])).length) e.codigo = "sinTabla"; // el libro sí se abre
+    throw e;
+  }
+}
+
+async function crearHoja(nombre) {
+  return llamar("POST", "/worksheets/add", { name: nombre });
+}
+
+async function borrarHoja(nombre) {
+  return llamar("DELETE", rutaHoja(nombre));
+}
+
+// cuerpo: { values }, { formulas } o { numberFormat }. Una casilla con null no se toca.
+async function escribirRango(hoja, rango, cuerpo) {
+  return llamar("PATCH", rutaRango(hoja, rango), cuerpo);
+}
+
+async function vaciarRango(hoja, rango) {
+  return llamar("POST", `${rutaRango(hoja, rango)}/clear`, { applyTo: "Contents" });
+}
+
+async function borrarFilas(hoja, rango) {
+  return llamar("POST", `${rutaRango(hoja, rango)}/delete`, { shift: "Up" });
+}
+
+// parte: "" (ancho y alineación), "/font" o "/fill".
+async function darFormato(hoja, rango, parte, formato) {
+  return llamar("PATCH", `${rutaRango(hoja, rango)}/format${parte}`, formato);
+}
+
+async function crearTabla(hoja, rango, nombre, estilo) {
+  const t = await llamar("POST", `${rutaHoja(hoja)}/tables/add`, { address: rango, hasHeaders: true });
+  return llamar("PATCH", `/tables/${encodeURIComponent(t.id)}`, { name: nombre, style: estilo });
+}
+
+async function anadirATabla(tabla, filas) {
+  return llamar("POST", `/tables/${tabla}/rows/add`, { values: filas });
+}
+
+async function crearGrafico(hoja, datos, titulo, sitio) {
+  const g = await llamar("POST", `${rutaHoja(hoja)}/charts/add`, { type: "Line", sourceData: datos, seriesBy: "Columns" });
+  await llamar("PATCH", `${rutaHoja(hoja)}/charts/${encodeURIComponent(g.id)}`, sitio);
+  await llamar("PATCH", `${rutaHoja(hoja)}/charts/${encodeURIComponent(g.id)}/title`, { text: titulo });
+}
+
+async function ajustarGrafico(hoja, datos) {
+  const { value } = await llamar("GET", `${rutaHoja(hoja)}/charts?$select=id`);
+  if (value.length === 1) await llamar("POST", `${rutaHoja(hoja)}/charts/${encodeURIComponent(value[0].id)}/setData`, { sourceData: datos, seriesBy: "Columns" });
+}
+
+module.exports = { leerCuerpo, crearHoja, borrarHoja, escribirRango, vaciarRango, borrarFilas, darFormato, crearTabla, anadirATabla, crearGrafico, ajustarGrafico,
+  leerFormulaNombre, escribirNombre, carpetaCopias, leerCopias, pedirCopia, falloCopia, borrarCopia, CARPETA_COPIAS,
   SinSesion, haySesion, iniciarSesion, libroDeEnlace, crearEnlace, buscarLibros, cuenta, fijarLibro, copiarConexion, restaurarConexion,
   leerPersonas, leerNombresHojas, leerTabla, leerFila, leerIds, escribirIds, vaciarFila, rellenarFila, copiarFormulas, anadirFilas, leerHoja,
-  leerNombre, leerFormulas, escribirFormulas, leerColumnaTabla, escribirHasta };
+  leerNombre, leerFormulas, escribirFormulas, leerColumnaTabla, escribirHasta,
+  pausa, ponerPausa, saltarPausa, mirarLibro, baseLibro, modificado };

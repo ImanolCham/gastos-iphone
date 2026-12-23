@@ -1,0 +1,54 @@
+// gastos-bolsa.js — precios de fondos y ETF por su ISIN, de Yahoo Finance (gratis y sin clave, pero no es un servicio oficial).
+// Solo se envía el ISIN o el nombre del fondo: nunca cuánto se tiene.
+const inv = importModule("gastos-fondos");
+const YAHOO = "https://query1.finance.yahoo.com";
+
+async function pedir(ruta) {
+  const r = new Request(YAHOO + ruta);
+  r.timeoutInterval = 8;
+  r.headers = { "User-Agent": "Mozilla/5.0" }; // sin él contesta «Too Many Requests»
+  return JSON.parse((await r.load()).toRawString());
+}
+
+const grafica = async (simbolo, rango) => inv.leerSerie(await pedir(`/v8/finance/chart/${encodeURIComponent(simbolo)}?range=${rango}&interval=1d`));
+
+// Los cambios de moneda de una pasada se piden una sola vez.
+function conCambios(rango) {
+  const cambios = {};
+  return async (simbolo) => {
+    const serie = await grafica(simbolo, rango);
+    if (!serie || serie.moneda === "EUR") return serie;
+    cambios[serie.moneda] = cambios[serie.moneda] || grafica(`EUR${serie.moneda}=X`, rango);
+    return inv.aEuros(serie, await cambios[serie.moneda]);
+  };
+}
+
+// { símbolo: serie en euros, o null si no se ha podido }.
+async function series(simbolos, rango) {
+  const leer = conCambios(rango);
+  const pares = await Promise.all([...new Set(simbolos)].map(async (s) => [s, await leer(s).catch(() => null)]));
+  return Object.fromEntries(pares);
+}
+
+const MAXIMO_BOLSAS = 6;
+
+async function candidatas(texto, leer) {
+  const { quotes = [] } = await pedir(`/v1/finance/search?quotesCount=10&newsCount=0&q=${encodeURIComponent(texto)}`);
+  return Promise.all(quotes.filter((q) => q.symbol).slice(0, MAXIMO_BOLSAS).map(async (q) => {
+    const serie = await leer(q.symbol).catch(() => null);
+    const nombre = String(q.longname || q.shortname || (serie && serie.nombre) || q.symbol).trim();
+    return { simbolo: q.symbol, nombre, serie: serie && Object.assign({}, serie, { nombre }) };
+  }));
+}
+
+// El fondo de un ISIN: { simbolo, nombre, serie }, o null si Yahoo no lo tiene.
+async function buscar(isin) {
+  const leer = conCambios("3mo");
+  const mejor = inv.mejorBolsa(await candidatas(isin, leer));
+  if (!mejor || mejor.serie.puntos.length >= 5) return mejor;
+  // Alguna bolsa pequeña da el precio de hoy pero no los anteriores: se busca el mismo fondo en otra.
+  const otras = await candidatas(mejor.nombre, leer).catch(() => []);
+  return inv.mejorBolsa([mejor, ...inv.mismaClase(mejor.serie, otras)]);
+}
+
+module.exports = { series, buscar };

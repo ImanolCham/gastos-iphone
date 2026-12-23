@@ -86,7 +86,7 @@ const SEGUNDOS_CORTE = 60; // si en este rato no ha contestado, es que se cortó
 // hecha ni se borra ninguna antigua. Devuelve el estado.
 async function copiaSemanal(ahora, yaMismo = false) {
   let estado = (await io.leerResumen("copia")) || {};
-  if (perfilMod.config().soy === 2 || !graph.haySesion()) return estado;
+  if (perfilMod.config().soy === 2 || !graph.haySesion() || graph.pausa()) return estado;
   const hace = (iso) => (iso ? (ahora - new Date(iso)) / 1000 : Infinity);
   const guardar = (cambios) => io.guardarResumen(Object.assign(estado, cambios), "copia");
   const toca = () => yaMismo || (!estado.nombre && lib.copiaCaducada(estado, ahora));
@@ -150,7 +150,7 @@ let adelanto = null;
 
 // Lee la tabla mientras se rellena un gasto, para que al aceptar solo quede escribirlo. desde: antes de crear el pago.
 function adelantar(desde) {
-  if (!graph.haySesion()) return;
+  if (!graph.haySesion() || graph.pausa()) return;
   adelanto = Promise.all([io.leerEnviados(), graph.leerTabla()])
     .then(([enviados, tabla]) => ({ desde, enviados: JSON.stringify(enviados), tabla })).catch(() => null); // sin red: se lee al enviar
 }
@@ -179,16 +179,57 @@ async function enviar(conPaciencia = false) {
   return conPaciencia && r.otraVez ? intentarEnvio(true) : r;
 }
 
+// El cerrojo de los envíos, o null si lo sigue teniendo otro script.
+async function esperarCerrojo(conPaciencia) {
+  let cerrojo = await io.tomarCerrojo(new Date());
+  for (let i = 0; !cerrojo && conPaciencia && i < INTENTOS_CERROJO; i++) {
+    await new Promise((seguir) => Timer.schedule(MS_ENTRE_INTENTOS, false, seguir));
+    cerrojo = await io.tomarCerrojo(new Date());
+  }
+  return cerrojo;
+}
+
+// Deja de tocar el Excel, sin cortar un envío a mitad. Devuelve si ha podido.
+async function pausar() {
+  const cerrojo = await esperarCerrojo(true);
+  if (!cerrojo) return false;
+  graph.ponerPausa(new Date());
+  if (io.tengoCerrojo(cerrojo)) io.soltarCerrojo();
+  return true;
+}
+
+// Los pagos que esperan en el iPhone a que se pueda enviar.
+async function cuantosEsperan() {
+  const enviados = await io.leerEnviados();
+  const ahora = new Date();
+  return new Set((await io.leerPendientes(null)).filter((p) => lib.hayQueEnviar([p], enviados, ahora)).map((p) => p.id)).size;
+}
+
+// La configuración que corresponde al Excel de ahora, sin decir de quién es este iPhone. Lanza un error si no es uno de gastos.
+async function configDelLibro() {
+  const hojas = await graph.leerNombresHojas();
+  const nombres = await graph.leerPersonas();
+  const movimientos = nombres.FichaGastos ? JSON.parse(nombres.FichaGastos).hoja : "Movimientos";
+  if (!hojas.includes(movimientos)) throw new Error("Ese Excel no tiene la hoja «Movimientos»: no es el de gastos.");
+  return { hojas, config: lib.configDesdeLibro(nombres, hojas, perfilMod.original()) };
+}
+
+// Pone en la configuración de quién es el iPhone y comprueba que el Excel tiene su pestaña de este año. Devuelve su perfil.
+function ponerPersona({ hojas, config }, soy) {
+  config.soy = soy;
+  const perfil = lib.perfilDesde(config);
+  const hoja = lib.hojaDe(config, perfil.modo, new Date().getFullYear());
+  if (!hojas.includes(hoja)) throw new Error(`Al Excel le falta la pestaña «${hoja}».`);
+  return perfil;
+}
+
 // otraVez: se ha quedado algo sin enviar porque ha pasado demasiado tiempo (MS_ENVIO) o porque su fila ya no es la que se leyó: la
 // otra persona acaba de apuntar ahí o se ha tocado el Excel.
 async function intentarEnvio(conPaciencia) {
   if (!graph.haySesion()) return { enviados: 0, error: "sin_sesion" };
-  let cerrojo = await io.tomarCerrojo(new Date());
-  for (let i = 0; !cerrojo; i++) {
-    if (!conPaciencia || i === INTENTOS_CERROJO) return { enviados: 0, error: "ocupado" };
-    await new Promise((seguir) => Timer.schedule(MS_ENTRE_INTENTOS, false, seguir));
-    cerrojo = await io.tomarCerrojo(new Date());
-  }
+  if (graph.pausa()) return { enviados: 0, error: "pausa" };
+  const cerrojo = await esperarCerrojo(conPaciencia);
+  if (!cerrojo) return { enviados: 0, error: "ocupado" };
   const ahora = new Date();
   const limite = Number(ahora) + MS_ENVIO;
   graph.escribirHasta(limite);
@@ -286,6 +327,24 @@ async function leerLimites(factor, prefijo = "") {
   return Object.fromEntries(lib.BARRAS.map((b, i) => [b.clave, Number(valores[i]) * factor]));
 }
 
+// El objetivo de ahorro tal como está en el Excel; null si esa casilla no existe.
+async function leerObjetivo(modo) {
+  return graph.leerNombre(`Objetivo${modo === "persona2" ? perfilMod.config().prefijoLimite2 : ""}Ahorro`).catch(() => null);
+}
+
+// Para el widget grande vertical: el objetivo de ahorro y el gasto día a día, comparado con el mes pasado. Si algo falla, sale sin ello.
+async function completar(resumen, { valores, tabla, ahora, modo, principal }) {
+  const config = perfilMod.config();
+  const antes = new Date(ahora.getFullYear(), ahora.getMonth() - 1, 1);
+  const [objetivo, hoja] = await Promise.all([
+    leerObjetivo(modo),
+    antes.getFullYear() === ahora.getFullYear() ? valores : graph.leerHoja(lib.hojaDe(config, modo, antes.getFullYear()), "A1:N60").catch(() => null),
+  ]);
+  const pasado = hoja && lib.resumenDesdeValores(hoja, lib.mesDe(antes), {}, [], 0, "").gastos;
+  resumen.objetivo = objetivo;
+  resumen.ritmo = lib.ritmoMes(tabla, ahora, modo, principal, resumen.gastos, pasado);
+}
+
 async function actualizarResumen() {
   const ahora = new Date();
   const config = perfilMod.config();
@@ -303,6 +362,7 @@ async function actualizarResumen() {
   const sinCategoria = mias.filter((f) => f.categoria === lib.SIN_CATEGORIA).length;
   const resumen = lib.resumenDesdeValores(valores, mes, limites, incluidos, sinCategoria, ahora.toISOString());
   resumen.comparado = lib.compararMeses(tabla, ahora, perfil.modo, perfil.principal);
+  await completar(resumen, { valores, tabla, ahora, modo: perfil.modo, principal: perfil.principal });
   io.guardarResumen(resumen);
   return resumen;
 }
@@ -315,6 +375,7 @@ async function actualizarResumenDe(modo) {
   const [limites, tabla] = await Promise.all([leerLimites(modo === "juntos" ? 2 : 1, modo === "persona2" ? config.prefijoLimite2 : ""), graph.leerTabla()]);
   const resumen = lib.resumenDesdeValores(valores, lib.mesDe(ahora), limites, [], 0, ahora.toISOString());
   resumen.comparado = lib.compararMeses(tabla, ahora, modo, config.persona1);
+  await completar(resumen, { valores, tabla, ahora, modo, principal: config.persona1 });
   io.guardarResumen(resumen, `resumen-${modo}`);
   return resumen;
 }
@@ -330,13 +391,15 @@ async function actualizarHistorico(modo, todo) {
   const anterior = ((await io.leerResumen(nombre)) || {}).hojas || {};
   const anios = lib.hojasPorAnio(await graph.leerNombresHojas(), config, modo);
   const hojas = {};
+  for (const a of Object.keys(anios)) if (Number(a) > ahora.getFullYear() + 1) delete anios[a]; // más allá, la previsión no dice nada
+  const objetivo = leerObjetivo(modo);
   await Promise.all(Object.entries(anios).flatMap(([anio, nombres]) => nombres.map(async (h) => {
     const x = anterior[h];
     const vale = x && Number(anio) < ahora.getFullYear() && ahora - new Date(x.leido) < DIAS_ANIO_CERRADO * 86400000;
     hojas[h] = vale && !todo ? x
       : Object.assign({ leido: ahora.toISOString() }, lib.serieDeHoja(await graph.leerHoja(h, "A1:N60"), anio));
   })));
-  const historico = { version: 1, generado: ahora.toISOString(), anios, hojas };
+  const historico = { version: 1, generado: ahora.toISOString(), anios, hojas, objetivo: await objetivo };
   io.guardarResumen(historico, nombre);
   if (modo === perfilMod.perfil().modo) await guardarPrevision(lib.unirHistorico(historico), lib.mesDe(ahora));
   return historico;
@@ -383,4 +446,4 @@ async function mesesAnteriores(ahora, cuantos) {
   return { resumenes, limites };
 }
 
-module.exports = { apuntarFijos, arreglarIds, copiaSemanal, mesesAnteriores, adelantar, enviar, actualizarResumen, actualizarResumenDe, actualizarHistorico, cierreDeMes };
+module.exports = { pausar, cuantosEsperan, configDelLibro, ponerPersona, apuntarFijos, arreglarIds, copiaSemanal, mesesAnteriores, adelantar, enviar, actualizarResumen, actualizarResumenDe, actualizarHistorico, cierreDeMes };

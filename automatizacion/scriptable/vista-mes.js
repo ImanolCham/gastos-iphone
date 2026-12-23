@@ -4,7 +4,8 @@ const io = importModule("gastos-io");
 const envio = importModule("gastos-envio");
 const perfilMod = importModule("gastos-perfil");
 const ui = importModule("gastos-ui");
-const { TINTA, TENUE, FONDO, texto, pastilla, botonActualizar, leerExcel, hayVersionNueva } = importModule("gastos-dibujo");
+const d = importModule("gastos-dibujo");
+const { TINTA, TENUE, FONDO, texto, pastilla, botonActualizar, leerExcel, hayVersionNueva, tamano } = d;
 
 const TIEMPO_COPIA_MS = 5000;
 const PISTA = new Color("#8A948F", 0.25);
@@ -76,6 +77,121 @@ function filaBarra(w, datos, ancho, grande, columna) {
   return s;
 }
 
+// ---- Grande vertical: cuánto llevas, la gráfica del mes y las categorías, primero las pasadas del límite.
+
+// El gasto de cada día, el del mes pasado y el tope: lo que se puede gastar para ahorrar el objetivo.
+function grafica(t, ritmo, tope, dias, ancho, alto) {
+  const dc = d.lienzo(ancho, alto);
+  const [derecha, abajo] = [30, 14];
+  const { actual, anterior } = ritmo;
+  const marcas = lib.marcasEje(0, Math.max(tope, ...actual, ...(anterior || [])) * 1.02, 4);
+  const max = marcas[marcas.length - 1];
+  const x = (dia) => ((dia - 1) / (dias - 1)) * (ancho - derecha - 6) + 1;
+  const y = (v) => 6 + (1 - v / max) * (alto - abajo - 8);
+  for (const m of marcas) {
+    d.trazo(dc, [[0, y(m)], [ancho - derecha, y(m)]], new Color(d.GRIS, m === 0 ? 0.6 : 0.22), 0.5);
+    d.etiqueta(dc, lib.formatoCorto(m), ancho - derecha + 2, y(m) - 6, derecha - 2, "derecha");
+  }
+  for (const dia of [1, 10, 20, dias]) d.etiqueta(dc, String(dia), Math.max(-4, x(dia) - 9), alto - 11, 18, "centro");
+  const puntos = (serie) => serie.map((v, i) => [x(i + 1), y(v)]);
+  if (anterior) d.discontinua(dc, puntos(anterior.slice(0, dias)), new Color(d.GRIS), 1.5);
+  if (tope > 0) d.trazo(dc, [[0, y(tope)], [ancho - derecha, y(tope)]], new Color(d.AZUL), 1.5);
+  const tono = new Color(tope > 0 && t.gastos > tope ? d.ROJO : d.VERDE);
+  d.trazo(dc, puntos(actual), tono, 2.5);
+  const [cx, cy] = puntos(actual)[actual.length - 1];
+  dc.setFillColor(tono);
+  dc.fillEllipse(new Rect(cx - 4, cy - 4, 8, 8));
+  return dc;
+}
+
+function leyenda(w, partes) {
+  const f = w.addStack();
+  f.centerAlignContent();
+  partes.forEach(([color, nombre], i) => {
+    if (i) f.addSpacer(10);
+    texto(f, "━ ", 9, new Color(color), true);
+    texto(f, nombre, 10, TENUE, false);
+  });
+  f.addSpacer();
+}
+
+function filaVertical(w, b, ancho) {
+  const s = w.addStack();
+  s.centerAlignContent();
+  if (b.categorias.length) s.url = `${URL_ANADIR}&categorias=${encodeURIComponent(b.categorias.join(","))}`;
+  const e = s.addStack();
+  e.size = new Size(96, 0);
+  texto(e, b.etiqueta, 12, TINTA, false);
+  e.addSpacer();
+  if (b.limite > 0) barra(s, b.gastado / b.limite, ancho - 96 - 96, 6);
+  else s.addSpacer();
+  const c = s.addStack();
+  c.size = new Size(96, 0);
+  c.addSpacer();
+  const queda = Math.round(b.limite || 0) - Math.round(b.gastado);
+  if (!(b.limite > 0)) texto(c, `${lib.formatoNumero(b.gastado, 0)} €`, 12, TINTA, true);
+  else if (queda < 0) texto(c, `${lib.formatoNumero(-queda, 0)} € de más`, 12, new Color(d.ROJO), true);
+  else texto(c, `quedan ${lib.formatoNumero(queda, 0)} €`, 12, TINTA, true);
+}
+
+function vertical(w, t, ahora, barras, avisos) {
+  const pantalla = Math.min(Device.screenSize().width, Device.screenSize().height);
+  const [ancho, alto] = [Math.floor(pantalla * 0.86) - 32, Math.floor(pantalla * 1.36) - 28];
+  const dias = new Date(ahora.getFullYear(), ahora.getMonth() + 1, 0).getDate();
+  // Lo que aún no está en el Excel se suma hoy, para que la línea acabe en la cifra de arriba.
+  const actual = t.ritmo ? t.ritmo.actual.slice(0, ahora.getDate()) : [];
+  while (actual.length && actual.length < ahora.getDate()) actual.push(actual[actual.length - 1]);
+  if (actual.length) actual[actual.length - 1] = t.gastos;
+  const anterior = t.ritmo && t.ritmo.anterior;
+  const tope = t.ingresos * (1 - t.objetivo / 100);
+
+  texto(w, lib.formatoImporte(Math.round(t.gastos), "EUR"), 28, TINTA, true);
+  const f = w.addStack();
+  f.centerAlignContent();
+  if (anterior) {
+    const mas = Math.round(t.gastos - anterior[Math.min(ahora.getDate(), anterior.length) - 1]);
+    const mes = lib.nombreMes(lib.mesDe(new Date(ahora.getFullYear(), ahora.getMonth() - 1, 1))).split(" ")[0].toLowerCase();
+    texto(f, mas ? `${lib.formatoNumero(Math.abs(mas), 0)} € ${mas > 0 ? "más" : "menos"} que en ${mes} a estas alturas` : `Igual que en ${mes} a estas alturas`,
+      12, new Color(mas > 0 ? d.ROJO : d.VERDE), false);
+  } else texto(f, "gastados este mes", 12, TENUE, false);
+  f.addSpacer();
+  w.addSpacer(6);
+  const g = w.addStack();
+  g.centerAlignContent();
+  texto(g, "Ingresos ", 12, TENUE, false);
+  texto(g, lib.formatoImporte(Math.round(t.ingresos), "EUR"), 12, TINTA, true);
+  g.addSpacer();
+  if (t.ahorroPct !== null) {
+    texto(g, "Ahorro ", 12, TENUE, false);
+    texto(g, `${Math.round(t.ahorroPct)} %`, 12, new Color(t.ahorroPct >= t.objetivo ? d.VERDE : d.ROJO), true);
+    texto(g, `  objetivo ${lib.formatoNumero(t.objetivo, Number.isInteger(t.objetivo) ? 0 : 1)} %`, 12, TENUE, false);
+  }
+
+  const pasada = (b) => b.limite > 0 && Math.round(b.gastado) > Math.round(b.limite);
+  const llena = (b) => (b.limite > 0 ? b.gastado / b.limite : 0);
+  const orden = barras.slice().sort((a, b) => llena(b) - llena(a));
+  const grupos = [["PASADAS DEL LÍMITE", orden.filter(pasada)], ["VAN BIEN", orden.filter((b) => !pasada(b))]].filter(([, x]) => x.length);
+  const queda = alto - 24 - 82 - 24 - grupos.length * 24 - barras.length * 23 - avisos * 32;
+  if (actual.length && queda >= 70) {
+    const altura = Math.min(queda, 190);
+    w.addSpacer(8);
+    d.imagen(w, grafica(t, { actual, anterior }, tope, dias, ancho, altura), ancho, altura);
+    const partes = [[t.gastos > tope && tope > 0 ? d.ROJO : d.VERDE, "este mes"]];
+    if (anterior) partes.push([d.GRIS, "mes pasado"]);
+    if (tope > 0) partes.push([d.AZUL, `tope para ahorrar: ${lib.formatoNumero(tope, 0)} €`]);
+    leyenda(w, partes);
+  }
+  for (const [titulo, suyas] of grupos) {
+    w.addSpacer();
+    texto(w, titulo, 10, TENUE, false);
+    suyas.forEach((b, i) => {
+      if (i) w.addSpacer();
+      else w.addSpacer(5);
+      filaVertical(w, b, ancho);
+    });
+  }
+}
+
 async function leerEnviados() {
   try {
     return await io.leerEnviados();
@@ -129,6 +245,14 @@ async function construir() {
   botonActualizar(cabecera, t.sinResumen ? "sin datos" : `act. ${lib.horaDatos(t.generado, ahora)}`);
   w.addSpacer(8);
 
+  const { grande, alta } = tamano();
+  const eleccion = ((await io.leerResumen("barras")) || {}).barras;
+  const barras = lib.barrasVisibles(eleccion, t, grande, MODO === "juntos" ? 2 : 1);
+  if (alta) {
+    vertical(w, t, ahora, barras, [t.aviso, t.pendientes, t.sinCategoria, nueva].filter(Boolean).length);
+    return pie(w, t, nueva, true);
+  }
+
   const kpis = w.addStack();
   kpi(kpis, "Ingresos", lib.formatoImporte(Math.round(t.ingresos), "EUR"));
   kpis.addSpacer();
@@ -137,10 +261,7 @@ async function construir() {
   kpi(kpis, "Ahorro", t.ahorroPct === null ? "–" : `${Math.round(t.ahorroPct)} %`);
 
   // Mediano: las dos primeras (ocio y ropa si no se ha elegido otra cosa). Grande: todas.
-  const grande = config.widgetFamily === "large" || !config.runsInWidget;
   w.addSpacer(grande ? 12 : 8);
-  const eleccion = ((await io.leerResumen("barras")) || {}).barras;
-  const barras = lib.barrasVisibles(eleccion, t, grande, MODO === "juntos" ? 2 : 1);
   const ancho = Math.floor(Math.min(Device.screenSize().width, Device.screenSize().height) * 0.86) - 32;
   const columna = barras.some((b) => b.etiqueta.length > 6) ? 84 : 40; // la misma para que las barras empiecen a la vez
   barras.forEach((b, i) => {
@@ -148,7 +269,11 @@ async function construir() {
     const fila = filaBarra(w, b, ancho, grande, columna);
     if (grande && i < barras.length - 1) fila.addSpacer(); // se reparten por todo el alto; dentro de la fila, el hueco también se toca
   });
+  return pie(w, t, nueva, grande);
+}
 
+// Avisos de abajo.
+function pie(w, t, nueva, grande) {
   if (t.aviso) {
     w.addSpacer(6);
     pastilla(w, t.aviso.texto, t.aviso.script && `scriptable:///run?scriptName=${t.aviso.script}`);

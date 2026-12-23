@@ -1,47 +1,11 @@
 // vista-dinero.js — dibujo del widget Gastos-Dinero.
 const lib = importModule("gastos-lib");
 const d = importModule("gastos-dibujo");
+const { trazo, discontinua, etiqueta } = d;
+const cartera = importModule("gastos-cartera");
 
 const EJE_Y = 26;
 const EJE_X = 14;
-
-function trazo(dc, puntos, color, grosor) {
-  if (puntos.length < 2) return;
-  const p = new Path();
-  p.move(new Point(...puntos[0]));
-  for (const q of puntos.slice(1)) p.addLine(new Point(...q));
-  dc.addPath(p);
-  dc.setStrokeColor(color);
-  dc.setLineWidth(grosor);
-  dc.strokePath();
-}
-
-// DrawContext no tiene línea discontinua: se corta la línea en tramos de 4 puntos con huecos de 3.
-function discontinua(dc, puntos, color, grosor) {
-  let recorrido = 0;
-  for (let i = 1; i < puntos.length; i++) {
-    const [x0, y0] = puntos[i - 1];
-    const [x1, y1] = puntos[i];
-    const largo = Math.hypot(x1 - x0, y1 - y0);
-    let hecho = 0;
-    while (hecho < largo) {
-      const enCiclo = (recorrido + hecho) % 7;
-      const fin = Math.min(largo, hecho + (enCiclo < 4 ? 4 : 7) - enCiclo + 0.001);
-      const en = (k) => [x0 + ((x1 - x0) * k) / largo, y0 + ((y1 - y0) * k) / largo];
-      if (enCiclo < 4) trazo(dc, [en(hecho), en(fin)], color, grosor);
-      hecho = fin;
-    }
-    recorrido += largo;
-  }
-}
-
-function etiqueta(dc, texto, x, y, ancho, alinear) {
-  dc.setFont(Font.systemFont(9));
-  dc.setTextColor(new Color(d.GRIS));
-  if (alinear === "derecha") dc.setTextAlignedRight();
-  else dc.setTextAlignedCenter();
-  dc.drawTextInRect(texto, new Rect(x, y, ancho, 12));
-}
 
 function grafica(t, ancho, alto) {
   const dc = d.lienzo(ancho, alto);
@@ -100,7 +64,8 @@ async function construir() {
     const ultimo = t.puntos[t.puntos.length - 1];
     if (ahora) {
       d.texto(cifras, `${lib.formatoNumero(ahora.total, 0)} €`, 15, d.TINTA, true);
-      d.texto(cifras, `  el 1 ${lib.mesCorto(ahora.mes).slice(0, 3)}`, 10, d.TENUE, false);
+      // Con las inversiones enlazadas, el mes en curso las cuenta a precio de hoy.
+      d.texto(cifras, (await cartera.enlazadoEn(ahora.mes)) ? "  hoy" : `  el 1 ${lib.mesCorto(ahora.mes).slice(0, 3)}`, 10, d.TENUE, false);
     }
     cifras.addSpacer();
     if (t.hoy < t.puntos.length - 1) {

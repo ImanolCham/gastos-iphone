@@ -181,6 +181,7 @@ async function preguntar(base, reglas, { manual = false, conEliminar = false, sa
 // Lo que hay que añadir al aviso si no se puede enviar al Excel, o null si no pasa nada.
 function estadoEnvio(error) {
   if (!error) return null;
+  if (error === "pausa") return "en pausa: se enviará al Excel cuando reanudes";
   if (error !== "sin_sesion") return "se enviará al Excel más tarde";
   return perfilMod.configurado() ? "Conecta el Excel desde «Añadir gasto»" : "Falta el alta: ejecuta Gastos-Alta";
 }
@@ -242,9 +243,9 @@ async function avisarVarios(grupos, estado) {
 // Avisa ya, porque el gasto está a salvo en el iPhone, y después lo envía al Excel sin nadie esperando. Si no puede, avisa otra
 // vez con el motivo. avisar(estado): estado null si todo va bien. Devuelve si se ha enviado.
 async function avisarYEnviar(avisar) {
-  const sinSesion = graph.haySesion() ? null : "sin_sesion";
-  await avisar(estadoEnvio(sinSesion));
-  if (sinSesion) return false;
+  const parado = !graph.haySesion() ? "sin_sesion" : graph.pausa() ? "pausa" : null;
+  await avisar(estadoEnvio(parado));
+  if (parado) return false;
   const { error } = await envio.enviar(true);
   if (error) await avisar(estadoEnvio(error));
   return !error;
@@ -252,6 +253,24 @@ async function avisarYEnviar(avisar) {
 
 function urlRevisar(id) {
   return "scriptable:///run?scriptName=Gastos-Revisar" + (id ? `&id=${encodeURIComponent(id)}` : "");
+}
+
+const HORAS_AVISO_PAUSA = [4, 24, 72];
+const idsPausa = HORAS_AVISO_PAUSA.map((h) => `gastos-pausa-${h}`);
+
+// Avisos por si se olvida reanudar; con desde a null se quitan.
+async function programarAvisosPausa(desde) {
+  await Notification.removePending(idsPausa);
+  if (!desde) return;
+  for (const [i, horas] of HORAS_AVISO_PAUSA.entries()) {
+    const n = new Notification();
+    n.identifier = idsPausa[i];
+    n.title = "Los gastos siguen en pausa";
+    n.body = "Lo que pagas se guarda en el iPhone, pero no llega al Excel. Toca para reanudar.";
+    n.openURL = "scriptable:///run?scriptName=Gastos-Pausa";
+    n.setTriggerDate(new Date(Number(desde) + horas * 3600000));
+    await n.schedule();
+  }
 }
 
 const ID_RECORDATORIO = "gastos-sin-categoria";
@@ -286,5 +305,5 @@ async function programarRecordatorio(hayPendientes) {
   await r.schedule().catch(() => {});
 }
 
-module.exports = { tituloGasto, preguntar, completar, avisar, avisarSinPago, avisarVarios, avisarYEnviar, avisarError, pedirNumero, pedirMeses, ELIMINAR, urlRevisar, programarCierre,
+module.exports = { programarAvisosPausa, tituloGasto, preguntar, completar, avisar, avisarSinPago, avisarVarios, avisarYEnviar, avisarError, pedirNumero, pedirMeses, ELIMINAR, urlRevisar, programarCierre,
   programarRecordatorio };

@@ -412,6 +412,7 @@ function motivoParada(error, dadoDeAlta = true) {
   const estado = error && error.estado;
   if (!dadoDeAlta || codigo === "libro") return { texto: "Falta el alta · Toca para hacerla", script: "Gastos-Alta" };
   if (codigo === "sesion") return { texto: "Sesión caducada · Toca para conectar", script: "Gastos-Anadir" };
+  if (codigo === "pausa") return { texto: "En pausa · Toca para reanudar", script: "Gastos-Pausa" };
   if (codigo === "pestana") return { texto: `Al Excel le falta la pestaña «${error.pestana}»`, script: null, siempre: true };
   if (estado === 404) return { texto: "No encuentro el Excel · Toca para elegirlo", script: "Gastos-Alta" };
   if (estado === 401 || estado === 403) return { texto: "Sin permiso en el Excel · Toca", script: "Gastos-Alta" };
@@ -420,6 +421,18 @@ function motivoParada(error, dadoDeAlta = true) {
   if (codigo === "tiempo") return { texto: "El Excel tarda en responder · Se reintenta solo", script: null };
   if (estado) return { texto: `El Excel da error ${estado} · Se reintenta solo`, script: null };
   return { texto: `Error: ${String((error && error.message) || error).slice(0, 60)}`, script: null };
+}
+
+// Filas de una tabla que no están igual en la otra, contando las repetidas. Los números, sin los restos del redondeo.
+function filasQueFaltan(antes, despues) {
+  const clave = (f) => JSON.stringify(f.map((v) => (typeof v === "number" ? Math.round(v * 1e5) / 1e5 : v === null || v === undefined ? "" : v)));
+  const quedan = new Map();
+  for (const f of despues) quedan.set(clave(f), (quedan.get(clave(f)) || 0) + 1);
+  return antes.filter((f) => {
+    const n = quedan.get(clave(f)) || 0;
+    quedan.set(clave(f), n - 1);
+    return n <= 0;
+  });
 }
 
 const MINUTOS_AVISO_PARADA = 60;
@@ -465,6 +478,7 @@ function totalesWidget(resumen, pagos, mes) {
     gastos: r ? numero(r.gastos) : 0,
     sinCategoria: r ? numero(r.sin_categoria) : 0,
     pendientes: 0,
+    ritmo: (r && r.ritmo) || null, objetivo: objetivoAhorro(r && r.objetivo),
     comparado: (r && r.comparado) || null, filas: (r && r.filas) || {}, porEnviar: {}, // por fila del Excel, y por categoría lo que aún no está en él
   };
   for (const b of BARRAS) {
@@ -822,6 +836,13 @@ function opcionesBarras(valores) {
     .concat(filasDeGasto(valores).filter((f) => !solas.includes(f)).map((f) => ({ fila: f, etiqueta: etiquetaFila(String(valores[buscarFila(valores, [f])][0])), limite: null })));
 }
 
+// De una fila de Movimientos, lo que le toca a quien mira el widget.
+function parteDe(f, modo, principal) {
+  const [mia, otra] = [Number(f.miParte) || 0, Number(f.parteOtra) || 0];
+  const esDeLaPrimera = (f.quien || principal) === principal;
+  return modo === "juntos" ? mia + otra : esDeLaPrimera === (modo === "persona1") ? mia : otra;
+}
+
 // ---- Comparación con el mes pasado: lo apuntado en Movimientos hasta el mismo día, por categoría.
 // Devuelve { categoría: { ahora, antes } }, o null si el mes pasado no se apuntó entero.
 function compararMeses(tabla, ahora, modo, principal) {
@@ -833,9 +854,7 @@ function compararMeses(tabla, ahora, modo, principal) {
   for (const f of filas) {
     const suyo = mesDeSerial(f.fecha);
     if ((suyo !== mes && suyo !== antes) || fechaDeSerial(f.fecha).getDate() > ahora.getDate()) continue;
-    const [mia, otra] = [Number(f.miParte) || 0, Number(f.parteOtra) || 0];
-    const esDeLaPrimera = (f.quien || principal) === principal;
-    const parte = modo === "juntos" ? mia + otra : esDeLaPrimera === (modo === "persona1") ? mia : otra;
+    const parte = parteDe(f, modo, principal);
     const x = r[f.categoria] = r[f.categoria] || { ahora: 0, antes: 0 };
     x[suyo === mes ? "ahora" : "antes"] += parte;
   }
@@ -849,6 +868,40 @@ function diferencia(t, categorias) {
     const x = t.comparado[c] || { ahora: 0, antes: 0 };
     return s + x.ahora + (t.porEnviar[c] || 0) - x.antes;
   }, 0) };
+}
+
+// ---- La gráfica del mes: gasto acumulado día a día, y el del mes pasado para comparar.
+const OBJETIVO_AHORRO = 40; // % de los ingresos, si el Excel no dice otro
+
+// Lo que se escriba en la casilla del objetivo: 40, 40 % (que Excel guarda como 0,4) o nada.
+function objetivoAhorro(v) {
+  if (typeof v !== "number" || !(v > 0)) return OBJETIVO_AHORRO;
+  const p = redondear(v < 1 ? v * 100 : v);
+  return p < 100 ? p : OBJETIVO_AHORRO;
+}
+
+// { actual, anterior }: lo gastado al acabar cada día. Lo que no está en Movimientos (alquiler, wifi…) cuenta desde el día 1.
+// gastos y gastosAntes: el total de cada mes según el Excel. anterior es null si el mes pasado no se apuntó entero.
+function ritmoMes(tabla, ahora, modo, principal, gastos, gastosAntes) {
+  const filas = tabla.filter((f) => f.id && typeof f.fecha === "number");
+  const fuera = [...CATEGORIAS_APARTE, RECHAZADO, INGRESO_EXTRA, SIN_CATEGORIA];
+  const serie = (mes, hasta, total) => {
+    const dias = Array(hasta).fill(0);
+    let suma = 0;
+    for (const f of filas) {
+      if (mesDeSerial(f.fecha) !== mes || fuera.includes(f.categoria)) continue;
+      const parte = parteDe(f, modo, principal);
+      suma += parte;
+      dias[Math.min(hasta, fechaDeSerial(f.fecha).getDate()) - 1] += parte;
+    }
+    let lleva = Math.max(0, total - suma);
+    return dias.map((x) => redondear(lleva += x));
+  };
+  const mes = mesDe(ahora);
+  const inicio = new Date(ahora.getFullYear(), ahora.getMonth() - 1, 1);
+  const entero = typeof gastosAntes === "number" && filas.some((f) => f.fecha < serialExcel(inicio) + 4);
+  return { actual: serie(mes, ahora.getDate(), Number(gastos) || 0),
+    anterior: entero ? serie(mesAnterior(mes), new Date(ahora.getFullYear(), ahora.getMonth(), 0).getDate(), gastosAntes) : null };
 }
 
 // ---- Límites a partir de lo gastado (Gastos-Limites).
@@ -1270,19 +1323,20 @@ function unirHistorico(historico) {
 }
 
 // Los 12 meses de un año para las columnas, y los totales de lo que ya ha pasado (el mes en curso incluido).
-function datosAnuales(puntos, anio, mesActual) {
+// objetivo: % de los ingresos a ahorrar. tope: lo que se podía gastar ese mes; meta: lo que había que ahorrar en el año.
+function datosAnuales(puntos, anio, mesActual, objetivo = OBJETIVO_AHORRO) {
   const meses = MESES.map((_, i) => {
     const mes = `${anio}-${dos(i + 1)}`;
     const p = puntos.find((x) => x.mes === mes) || {};
     const hay = typeof p.ingresos === "number" || typeof p.gastos === "number";
     const ingresos = p.ingresos || 0;
     const gastos = p.gastos || 0;
-    return { mes, letra: MESES[i][0], hay, ingresos, gastos, ahorro: ingresos - gastos, previsto: mes > mesActual };
+    return { mes, letra: MESES[i][0], hay, ingresos, gastos, ahorro: ingresos - gastos, tope: ingresos * (1 - objetivo / 100), previsto: mes > mesActual };
   });
   // De un año que aún no ha empezado solo hay previsión: se suma entera.
   const cuentan = `${anio}` > mesActual.slice(0, 4) ? meses : meses.filter((m) => !m.previsto);
   const suma = (k) => cuentan.reduce((t, m) => t + m[k], 0);
-  return { anio, meses, ingresos: suma("ingresos"), gastos: suma("gastos"), ahorro: suma("ahorro"),
+  return { anio, meses, objetivo, meta: (suma("ingresos") * objetivo) / 100, ingresos: suma("ingresos"), gastos: suma("gastos"), ahorro: suma("ahorro"),
     maximo: Math.max(0, ...meses.map((m) => Math.max(m.ingresos, m.gastos))) };
 }
 
@@ -1346,13 +1400,13 @@ module.exports = {
   redondear, parseNumero, parseImporte, normalizarComercio, claveRegla, buscarSugerencia, recordarCategoria,
   esCasa, eliminar, necesitaReparto, esTarjetaTransporte, categoriaAutomatica, faltaImporte, opcionesMenu, opcionesBarra, masUsadas, repartoPorDefecto, repartoDesdeOpcion, calcularPartes,
   generarId, mesDe, prefijoMes, construirPago, MAXIMO_MESES, sePuedeRepartir, repartirEnMeses, fusionarPagos, formatoNumero, formatoImporte,
-  textoConfirmacion, nombreMes, horaDatos, motivoParada, avisoParada, colorBarra, totalesWidget,
+  textoConfirmacion, nombreMes, horaDatos, motivoParada, avisoParada, filasQueFaltan, colorBarra, totalesWidget,
   COLUMNAS, CALCULADAS, NOTA_PROVISIONAL, NOTA_DUPLICADO, NOTA_CAMBIO, NOTA_REVISAR_CAMBIO, NOTA_REVISAR_IMPORTE, NOTA_RECHAZADO,
   serialExcel, mesDeSerial, fechaLocalIso, urlBce, parseCsvBce, filaTabla, esFinal, estadoEnviado, hayQueEnviar,
   planificarEnvio, filaVacia, idsPorArreglar, normalizarEtiqueta, buscarFila, columnaMes, resumenDesdeValores,
   pendientesDeClasificar, listaRevision, pagoDesdeFila, faltaCategoria, etiquetaRevision,
   AJUSTE_EXTRAS, letraColumna, mesesAjuste, planificarAjusteExtras, NOTA_VA_A,
-  BARRAS, compararMeses, mesesCerrados, proponerLimites, esCifraFija, vencimientos, pagoFijo, filaQueYaCuenta, leerEntrada, entradaVacia, gastoHablado,
+  BARRAS, compararMeses, ritmoMes, objetivoAhorro, mesesCerrados, proponerLimites, esCifraFija, vencimientos, pagoFijo, filaQueYaCuenta, leerEntrada, entradaVacia, gastoHablado,
   categoriaHablada, copiaCaducada, avisoCopia, copiasSobrantes, nombreCopia, esCopia, MAXIMO_BARRAS, filasDeGasto, etiquetaFila, opcionesBarras, barrasVisibles, PARTIDAS_VIAJE, viajeDeMoneda,
   repartoRecordado, recordarReparto, etiquetaReparto, avisoLimite, avisoCierre, textoCierre, mesAnterior,
   filasSinFormulas, hojasPorAnio, serieDeHoja, unirHistorico, datosAnuales, datosDinero, marcasEje, formatoCorto, formatoMiles, formatoSigno, mesCorto, parametroGrafica,
