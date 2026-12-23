@@ -47,28 +47,31 @@ Debe salir **«Listo»** con tu nombre. La conexión se guarda solo en tu iPhone
 
 ## 4. Haz que salte al pagar
 
-Primero, el atajo. Si al terminar **Gastos-Alta** te salió **Añadir el atajo de los pagos** y lo añadiste, pasa a la automatización. Si no, créalo:
+1. Al terminar **Gastos-Alta**, toca **Añadir el atajo de los pagos** y luego **Añadir atajo**. Si ya habías cerrado esa ventana, está aquí: [Gastos Apple Pay](https://www.icloud.com/shortcuts/c26d90b958624c92bded4ea32b056f9f).
+2. En **Atajos**, abre **Gastos Apple Pay**. Llega apagado: en el bloque con el icono de Wallet, toca la flecha y enciende **Automatización** (*Automation*).
+3. Toca **▶** para probarlo y acepta los permisos que pida. Debe salir el aviso **«No ha llegado ningún pago»**: como no has pagado, es lo correcto.
 
-1. En **Atajos**, crea uno nuevo y llámalo **Registrar pago**.
-2. Añade la acción **Diccionario** con tres entradas de tipo texto. Escribe las claves así, en minúsculas:
-   - `comercio`
-   - `importe`
-   - `tarjeta`
-3. En el valor de cada una, pon la variable **Entrada del atajo**. Tócala y elige el dato que corresponde: comercio, importe o tarjeta.
-4. Añade la acción de Scriptable **Run Script**. Elige el script **Gastos-Registrar** y toca la flecha para ver las opciones. En **Input Type** elige **Dictionary or List (JSON)**, en **JSON Input** pon la variable **Diccionario**, y activa **Allow Long Running** y **Open When Run**. En versiones antiguas de Scriptable solo verás **Parameter**, donde va el diccionario, y **Run In App**, que hay que activar.
+Salta con todas tus tarjetas. Si solo quieres algunas, toca **Cualquier tarjeta** (*Any Card*) en ese mismo bloque y márcalas.
 
-Después, la automatización:
+**Con iOS 26 o anterior** ese bloque no sale. Haz los puntos 1 y 3 de arriba y crea tú la automatización:
 
 1. En la pestaña **Automatización**, crea una nueva de tipo **Transacción**.
 2. Marca tus tarjetas y elige **Ejecutar inmediatamente**.
-3. Ponle el atajo **Registrar pago**.
+3. Ponle el atajo **Gastos Apple Pay**.
+
+Ten encendida solo una automatización: con dos, cada pago se apunta dos veces.
+
+**Si el enlace no se abre,** crea un atajo llamado **Gastos Apple Pay** con estas dos acciones y después su automatización, como arriba:
+
+1. Añade la acción **Diccionario** con tres entradas de tipo texto: `comercio`, `importe` y `tarjeta`, en minúsculas. En el valor de cada una pon la variable **Entrada del atajo**, tócala y elige el dato que corresponde.
+2. Añade la acción de Scriptable **Run Script**, elige el script **Gastos-Registrar** y toca la flecha para ver las opciones. En **Input Type** elige **Dictionary or List (JSON)**, en **JSON Input** pon la variable **Diccionario**, y activa **Allow Long Running** y **Open When Run**. En versiones antiguas de Scriptable solo verás **Parameter**, donde va el diccionario, y **Run In App**, que hay que activar.
 
 ## 5. Pon el widget
 
 1. Mantén pulsada la pantalla de inicio y añade un widget de **Scriptable**, mediano o grande.
 2. Mantén pulsado el widget, toca **Editar widget** y en **Script** elige **Gastos-Widget**.
 
-El mediano enseña ingresos, gastos, ahorro, ocio y ropa. El grande añade el resto de categorías.
+El mediano enseña ingresos, gastos, ahorro, ocio y ropa. El grande añade el resto de categorías: si apuntas mucho a mano, pon ese, porque tocando una barra el gasto va directo a su categoría.
 
 Hay otros dos con gráficas. Se añaden igual, en mediano o grande, eligiendo otro script:
 
@@ -93,29 +96,34 @@ Necesita Scriptable 1.8 o posterior. Si al tocarlo dice que no encuentra el ataj
 
 ## 6. Pruébalo
 
-1. Toca el widget y añade un gasto de 1 €.
+1. Toca una barra del widget y añade un gasto de 1 €.
 2. Abre el Excel: tiene que estar en la hoja **Movimientos**. Luego borra el contenido de esa fila, sin tocar las columnas con fórmula.
 3. En tu próximo pago con Apple Pay, comprueba que sale la pregunta.
 
 ## El día a día
 
-- **Al pagar:** eliges la categoría y, si hace falta, cómo se reparte. Con el tiempo aprende tus comercios y los apunta sin preguntar.
+- **Al pagar:** eliges la categoría y, si hace falta, cómo se reparte. Arriba salen las que más repites con su reparto ya puesto: un toque y listo. Con el tiempo aprende tus comercios y los apunta sin preguntar.
 - **Si vuelves a un sitio:** el primer botón repite la categoría y el reparto de la última vez.
 - **Si te acercas a un límite:** el aviso del gasto te dice cuánto te queda o cuánto llevas.
 - **El día 1 a las 10:00:** te llega cómo fue el mes. Tócalo para ver el detalle, o ejecuta **Gastos-Resumen** cuando quieras.
 - **Si no contestas o tocas «Luego»:** se guarda como «Sin categoría». A las 20:00 te lo recuerda.
+- **Si Apple Pay no dice el importe** (pasa en algunas gasolineras): te lo pregunta. Si aún no lo sabes, toca **Luego** y lo pones al clasificarlo.
 - **Si no quieres apuntar un pago:** elige **Eliminar: no lo apuntes**. No va a ningún sitio.
 - **Para clasificar o eliminar pagos pendientes:** ejecuta **Gastos-Revisar** en Scriptable, o toca el aviso de «sin categoría» del widget. Con **Eliminar varios…** marcas los que quieras y los quitas de una vez.
-- **Para corregir un gasto ya apuntado:** ejecuta **Gastos-Revisar** y elige **Cambiar uno ya apuntado…** (si no hay pendientes, la lista sale directamente). Verás los de este mes y el pasado, y puedes cambiar la categoría, el reparto o el importe, o eliminarlo.
-- **Bizum, transferencias, compras por internet e ingresos:** toca el widget.
+- **Si te equivocas:** toca el aviso «Gasto apuntado» y cámbialo o elimínalo.
+- **Para corregir un gasto de otro día:** ejecuta **Gastos-Revisar** y elige **Cambiar uno ya apuntado…** (si no hay pendientes, la lista sale directamente). Verás los de este mes y el pasado, y puedes cambiar la categoría, el reparto o el importe, o eliminarlo. También salen los que hayas escrito o copiado a mano en **Movimientos**.
+- **Lo que no pagas con el iPhone (efectivo, tarjeta física, Bizum, internet):** en el widget del mes, toca la barra de su categoría, escribe el importe y pulsa el botón que toque, por ejemplo **Ocio · todo mío**. Es una sola pantalla. «Qué es» es opcional: en blanco, se queda con el nombre de la categoría.
+- **Ingresos, devoluciones, otra moneda o una categoría sin barra:** toca la parte de arriba del widget, escribe el importe y elige la categoría. Con **Aceptar y apuntar otro** sigues con el siguiente.
+- **Para apuntar desde la pantalla de bloqueo:** en **Atajos**, crea uno que abra la URL `scriptable:///run?scriptName=Gastos-Anadir`. Ponlo en el sitio de la linterna o de la cámara al personalizar la pantalla de bloqueo, o en el botón de acción si tu iPhone lo tiene.
+- **Para repartir un gasto grande en varios meses:** toca la parte de arriba del widget, elige **Repartir en varios meses…** y di en cuántos, contando el actual. Si ya estaba apuntado, está en **Gastos-Revisar**. Cada mes cuenta su parte.
 - **Para que otra persona use el mismo Excel:** ejecuta **Gastos-Compartir** y mándale el enlace. Podrá ver y cambiar todo el archivo.
 - **Para elegir qué sale en el widget del mes:** ejecuta **Gastos-Barras** y toca hasta 8 filas en el orden en que quieras verlas. En el mediano salen las dos primeras.
 - **Flechas ▲ ▼ en el widget grande:** cuánto más o menos llevas que el mes pasado a estas alturas. Salen cuando ya tienes apuntado el mes anterior entero.
 - **Para poner límites realistas:** ejecuta **Gastos-Limites**. Te propone uno por grupo según tus tres últimos meses; marcas los que quieras y puedes cambiar la cantidad.
 - **Para lo que se repite cada mes:** ejecuta **Gastos-Fijos** y añádelo con su día. Se apunta solo. No pongas lo que pagas con Apple Pay ni lo que el Excel ya cuenta, como el alquiler.
-- **Copia de seguridad:** el widget del mes guarda una copia del Excel cada semana en la carpeta **Copias de Gastos** de tu OneDrive, y conserva las 8 últimas. Para hacer una ya o ver la fecha de la última, ejecuta **Gastos-Copia**.
+- **Copia de seguridad:** el widget del mes guarda una copia del Excel cada semana en la carpeta **Copias de Gastos** de tu OneDrive, y conserva las 8 últimas. Si pasa un día sin conseguirla, te avisa. Para hacer una ya o ver la fecha de la última, ejecuta **Gastos-Copia**.
 - **Para actualizar los scripts:** cuando el widget diga **Hay versión nueva**, tócalo y luego **Actualizar**. También puedes ejecutar **Gastos-Actualizar** en Scriptable. No pierdes nada: antes se guarda una copia.
-- **Sin conexión:** el pago se guarda en el iPhone y se envía más tarde.
+- **No hace falta esperar:** el aviso sale en cuanto el gasto está guardado en el iPhone, y el Excel se rellena después. Si no hay conexión, te llega otro aviso y se envía más tarde.
 
 ## Apuntar con Siri
 
@@ -138,6 +146,7 @@ Di «Oye Siri, nuevo gasto» y, cuando escuche, «12 euros en cena» o «30 euro
 - **«Aún no está conectado»:** toca **Abrir la página otra vez**, pega el código y acepta hasta que diga que ya puedes cerrar. Entrar en tu cuenta sin poner el código no basta.
 - **El widget enseña un aviso abajo:** dice por qué no puede leer el Excel. Si pone «Toca», tócalo para arreglarlo. Si pone «Se reintenta solo», espera.
 - **El widget tiene una hora vieja arriba y ningún aviso:** el iPhone no lo está refrescando. Ejecuta **Gastos-Widget** en Scriptable o quita el widget y vuelve a ponerlo.
-- **Pagas y no pregunta nada:** en Atajos, mira que la automatización esté en **Ejecutar inmediatamente** y con tu tarjeta marcada.
-- **El importe o el comercio salen mal:** revisa el diccionario del paso 4. Casi siempre es una variable mal elegida.
+- **Pagas y no pregunta nada:** en **Atajos**, abre **Gastos Apple Pay** y mira que **Automatización** esté encendida, como en el paso 4. Abre también su información (ⓘ) y, en privacidad, deja que se ejecute con el iPhone bloqueado y sin pedir confirmación. Con iOS 26 o anterior, la automatización tiene que estar en **Ejecutar inmediatamente** y con tu tarjeta marcada. En las compras dentro de apps o por internet no salta.
+- **Cada pago se apunta dos veces:** tienes dos automatizaciones encendidas. Deja solo una.
+- **Al pagar sale «No ha llegado ningún pago», o el importe o el comercio salen mal:** borra el atajo y añádelo otra vez con el enlace del paso 4.
 - **El instalador no funciona:** añade a Scriptable los 27 archivos de la carpeta **Scripts**, sin cambiarles el nombre, y sigue por el paso 3.
