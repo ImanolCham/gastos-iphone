@@ -97,8 +97,9 @@ Necesita Scriptable 1.8 o posterior. Si al tocarlo dice que no encuentra el ataj
 ## 6. Pruébalo
 
 1. Toca una barra del widget y añade un gasto de 1 €.
-2. Abre el Excel: tiene que estar en la hoja **Movimientos**. Luego borra el contenido de esa fila, sin tocar las columnas con fórmula.
-3. En tu próximo pago con Apple Pay, comprueba que sale la pregunta.
+2. Abre el Excel: tiene que estar en la hoja **Movimientos**.
+3. Para borrarlo, ejecuta **Gastos-Revisar** en Scriptable, tócalo en la lista y elige **Eliminar del Excel**.
+4. En tu próximo pago con Apple Pay, comprueba que sale la pregunta.
 
 ## El día a día
 

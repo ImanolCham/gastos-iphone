@@ -1,0 +1,386 @@
+// gastos-envio.js — envía al Excel de OneDrive los pagos pendientes y lee los totales del mes.
+const lib = importModule("gastos-lib");
+const io = importModule("gastos-io");
+const graph = importModule("gastos-graph");
+const perfilMod = importModule("gastos-perfil");
+
+const DIAS_ARCHIVO = 60;
+const HORAS_REINTENTO_CAMBIO = 24;
+
+async function cambioBce(moneda, fechaIso, cache) {
+  if (moneda === "EUR") return 1;
+  const clave = `${moneda}:${fechaIso}`;
+  if (clave in cache) return cache[clave];
+  const r = new Request(lib.urlBce(moneda, fechaIso));
+  r.timeoutInterval = 15;
+  const texto = (await r.load()).toRawString(); // UTF-8 explícito: loadString decodifica mal // sin red: lanza
+  const estado = r.response ? r.response.statusCode : 0;
+  if (estado === 404) return (cache[clave] = null); // el BCE no publica esa moneda
+  if (estado >= 400) throw new Error(`BCE ${estado}`);
+  return (cache[clave] = lib.parseCsvBce(texto, fechaIso));
+}
+
+// Una fila sin fórmulas no suma en ninguna pestaña. Pasa al aprovechar filas en blanco a las que Excel no se las puso.
+// Devuelve si ha arreglado alguna.
+async function repararFormulas(tabla) {
+  const { origen, rotas } = lib.filasSinFormulas(tabla);
+  if (origen === null || !rotas.length) return false;
+  try {
+    await graph.copiarFormulas(origen, rotas);
+    return true;
+  } catch (e) {
+    return false; // se reintenta en la próxima actualización
+  }
+}
+
+// Apunta los gastos fijos que tocan ya. Devuelve los apuntados.
+async function apuntarFijos(ahora) {
+  const guardado = await io.leerResumen("fijos");
+  const nuevos = [];
+  let cambios = false;
+  for (const f of (guardado && guardado.fijos) || []) {
+    for (const fecha of lib.vencimientos(f, ahora)) {
+      const pago = lib.pagoFijo(f, fecha);
+      if (!(await io.leerPendientes(pago.id)).length) {
+        io.guardarPago(pago, false);
+        nuevos.push(pago);
+      }
+      f.ultimo = lib.mesDe(fecha);
+      cambios = true;
+    }
+  }
+  if (cambios) io.guardarResumen(guardado, "fijos");
+  if (!nuevos.length) return nuevos;
+  const n = new Notification();
+  n.title = nuevos.length === 1 ? "Gasto fijo apuntado" : `${nuevos.length} gastos fijos apuntados`;
+  n.body = nuevos.map((p) => `${p.comercio} · ${lib.formatoImporte(p.importe, p.moneda)}`).join("\n");
+  n.openURL = "scriptable:///run?scriptName=Gastos-Fijos";
+  await n.schedule().catch(() => {}); // sin permiso de avisos, el gasto se apunta igual
+  return nuevos;
+}
+
+// Pone un ID propio a las filas copiadas o escritas a mano. Si no puede, devuelve la tabla sin ellas, para que nadie las
+// cambie creyendo que son otras.
+async function arreglarIds(tabla) {
+  const cambios = lib.idsPorArreglar(tabla);
+  if (!cambios.length) return tabla;
+  try {
+    const { ids, rango } = await graph.leerIds();
+    if (ids.length !== tabla.length || tabla.some((f, i) => String(f.id || "") !== ids[i])) throw new Error("Movimientos ha cambiado");
+    const nuevos = ids.map(() => null);
+    for (const { indice, id } of cambios) nuevos[indice] = id;
+    await graph.escribirIds(rango, nuevos);
+    for (const { indice, id } of cambios) tabla[indice].id = id;
+    return tabla;
+  } catch (e) {
+    return tabla.filter((f, i) => !cambios.some((c) => c.indice === i)); // se reintenta la próxima vez
+  }
+}
+
+const HORAS_REINTENTO_COPIA = 6; // tras un fallo
+const MINUTOS_COPIA = 30; // lo que se espera a que OneDrive la termine
+const SEGUNDOS_CORTE = 60; // si en este rato no ha contestado, es que se cortó a mitad
+
+// Copia semanal del Excel en OneDrive, solo desde el iPhone de su dueño. El widget tiene unos segundos, así que cada paso
+// (carpeta, encargo, comprobación) se guarda y la pasada siguiente sigue desde ahí. Hasta verla en la carpeta no cuenta como
+// hecha ni se borra ninguna antigua. Devuelve el estado.
+async function copiaSemanal(ahora, yaMismo = false) {
+  let estado = (await io.leerResumen("copia")) || {};
+  if (perfilMod.config().soy === 2 || !graph.haySesion()) return estado;
+  const hace = (iso) => (iso ? (ahora - new Date(iso)) / 1000 : Infinity);
+  const guardar = (cambios) => io.guardarResumen(Object.assign(estado, cambios), "copia");
+  const toca = () => yaMismo || (!estado.nombre && lib.copiaCaducada(estado, ahora));
+  if (!estado.nombre && !toca()) return estado;
+  if (!yaMismo && estado.fallo && hace(estado.fallo.cuando) < HORAS_REINTENTO_COPIA * 3600) return estado;
+  guardar({ desde: estado.desde || ahora.toISOString(), pasadas: (estado.pasadas || 0) + 1 });
+  const aviso = lib.avisoCopia(estado, ahora);
+  if (aviso) {
+    guardar({ avisado: ahora.toISOString() });
+    await avisarSinCopia(aviso);
+  }
+  try {
+    if (!estado.carpeta) guardar({ carpeta: await graph.carpetaCopias() });
+    const { carpeta } = estado;
+    if (estado.nombre) {
+      const copias = await graph.leerCopias(carpeta);
+      if (copias.some((x) => x.name === estado.nombre && x.size > 0)) {
+        estado = { hecha: estado.pedida };
+        guardar();
+        for (const x of lib.copiasSobrantes(copias, carpeta.libro.name)) await graph.borrarCopia(carpeta, x).catch(() => {});
+      } else if (estado.aceptada) {
+        const motivo = await graph.falloCopia(estado.seguimiento);
+        if (motivo) throw new Error(`OneDrive no la ha hecho: ${motivo}`);
+        if (hace(estado.pedida) > MINUTOS_COPIA * 60) throw new Error("OneDrive aceptó hacerla, pero no aparece en la carpeta");
+      } else if (hace(estado.pedida) > SEGUNDOS_CORTE) {
+        guardar({ nombre: null }); // el encargo no llegó: se repite
+      }
+    }
+    if (toca()) {
+      // Se anota antes de pedirla: si se corta aquí, la próxima vez se mira si está en vez de pedir otra.
+      guardar({ carpeta, pedida: ahora.toISOString(), nombre: lib.nombreCopia(carpeta.libro.name, ahora), aceptada: false, fallo: null });
+      guardar({ seguimiento: await graph.pedirCopia(carpeta, estado.nombre), aceptada: true });
+    }
+  } catch (e) {
+    if (e.codigo !== "red") guardar({ fallo: { cuando: ahora.toISOString(), texto: e.message }, carpeta: null, nombre: null });
+    throw e;
+  }
+  return estado;
+}
+
+async function avisarSinCopia(texto) {
+  const n = new Notification();
+  n.title = "Tu Excel está sin copia";
+  n.body = texto;
+  n.openURL = "scriptable:///run?scriptName=Gastos-Copia";
+  await n.schedule().catch(() => {}); // sin permiso de avisos, se sigue intentando igual
+}
+
+// Las categorías con su reparto que más repites, para ponerlas arriba del menú sin tener que leer el Excel en ese momento.
+function guardarRapidas(tabla, ahora) {
+  const { yo, principal } = perfilMod.perfil();
+  try {
+    io.guardarResumen({ rapidas: lib.masUsadas(tabla, ahora, yo, principal) }, "rapidas");
+  } catch (e) {
+    // sin esto, el menú sale en su orden de siempre: no merece parar un envío
+  }
+}
+
+const SEGUNDOS_ADELANTO = 60;
+let adelanto = null;
+
+// Lee la tabla mientras se rellena un gasto, para que al aceptar solo quede escribirlo. desde: antes de crear el pago.
+function adelantar(desde) {
+  if (!graph.haySesion()) return;
+  adelanto = Promise.all([io.leerEnviados(), graph.leerTabla()])
+    .then(([enviados, tabla]) => ({ desde, enviados: JSON.stringify(enviados), tabla })).catch(() => null); // sin red: se lee al enviar
+}
+
+// La tabla adelantada, si es de hace un momento y desde entonces este iPhone no ha enviado nada; si no, se vuelve a leer. Tampoco
+// vale con un pago anterior pendiente: otro script puede haberlo escrito mientras tanto sin llegar a saberlo, y saldría dos veces.
+async function tablaParaEnviar(pagos, enviados, ahora) {
+  const a = await adelanto;
+  adelanto = null;
+  const vale = a && ahora - a.desde < SEGUNDOS_ADELANTO * 1000 && a.enviados === JSON.stringify(enviados) &&
+    !lib.hayQueEnviar(pagos.filter((p) => new Date(p.fecha) < a.desde), enviados, ahora);
+  return vale ? a.tabla : graph.leerTabla();
+}
+
+const INTENTOS_CERROJO = 30;
+const MS_ENTRE_INTENTOS = 3000; // en total, lo que tarda en caducar el cerrojo de un script que se cortó
+// iOS congela los scripts al salir de Scriptable y puede despertarlos mucho después, cuando lo que leyeron ya no vale: otro habrá
+// enviado lo mismo, o la otra persona habrá apuntado en esa fila. Pasado este rato no se escribe más y se empieza de cero. Es menos
+// que lo que dura el cerrojo, para que la última petición (25 s) acabe antes de que lo pueda tomar otro.
+const MS_ENVIO = 60000;
+
+// conPaciencia: si otro script está enviando (dos gastos muy seguidos, o el widget), espera a que acabe, porque puede no haber
+// visto este. Es para cuando ya no hay nadie esperando.
+async function enviar(conPaciencia = false) {
+  const r = await intentarEnvio(conPaciencia);
+  return conPaciencia && r.otraVez ? intentarEnvio(true) : r;
+}
+
+// otraVez: se ha quedado algo sin enviar porque ha pasado demasiado tiempo (MS_ENVIO) o porque su fila ya no es la que se leyó: la
+// otra persona acaba de apuntar ahí o se ha tocado el Excel.
+async function intentarEnvio(conPaciencia) {
+  if (!graph.haySesion()) return { enviados: 0, error: "sin_sesion" };
+  let cerrojo = await io.tomarCerrojo(new Date());
+  for (let i = 0; !cerrojo; i++) {
+    if (!conPaciencia || i === INTENTOS_CERROJO) return { enviados: 0, error: "ocupado" };
+    await new Promise((seguir) => Timer.schedule(MS_ENTRE_INTENTOS, false, seguir));
+    cerrojo = await io.tomarCerrojo(new Date());
+  }
+  const ahora = new Date();
+  const limite = Number(ahora) + MS_ENVIO;
+  graph.escribirHasta(limite);
+  const perfil = perfilMod.perfil();
+  await apuntarFijos(ahora).catch(() => {});
+  const cache = {};
+  let n = 0;
+  let otraVez = false;
+  let enviados = {};
+  let enviadosLeido = false;
+  try {
+    enviados = await io.leerEnviados();
+    enviadosLeido = true;
+    const pagos = await io.leerPendientes(null);
+    const tabla = await tablaParaEnviar(pagos, enviados, ahora);
+    guardarRapidas(tabla, ahora);
+    const acciones = lib.planificarEnvio(pagos, tabla, enviados, ahora, 10, 60, perfil.yo, perfil.principal);
+    const nuevas = [];
+    let conFormulas = !lib.filasSinFormulas(tabla).rotas.length;
+    for (const a of acciones) {
+      const estadoFinal = lib.estadoEnviado(a.pago);
+      if (a.tipo === "marcar") {
+        enviados[a.pago.id] = estadoFinal;
+        continue;
+      }
+      if (a.tipo === "borrar") {
+        const antes = await graph.leerFila(a.indice);
+        if (antes.id !== a.pago.id) {
+          otraVez = true;
+          continue;
+        }
+        await graph.vaciarFila(antes.numero);
+        enviados[a.pago.id] = estadoFinal;
+        n++;
+        continue;
+      }
+      let cambio = 1;
+      if (a.pago.cambio_fijo) {
+        cambio = a.pago.cambio_fijo; // corrección: el cambio que ya tenía la fila
+      } else if (a.pago.importe !== null && a.pago.importe !== undefined && a.pago.moneda && a.pago.moneda !== "EUR") {
+        try {
+          cambio = await cambioBce(a.pago.moneda, lib.fechaLocalIso(new Date(a.pago.fecha)), cache);
+        } catch (e) {
+          if (ahora - new Date(a.pago.fecha) < HORAS_REINTENTO_CAMBIO * 3600000) continue; // se reintenta luego
+          cambio = null;
+        }
+      }
+      const fila = lib.filaTabla(a.pago, cambio, a.duplicado ? [lib.NOTA_DUPLICADO] : [], perfil.yo);
+      if (a.tipo === "anadir") {
+        nuevas.push({ id: a.pago.id, estado: estadoFinal, fila });
+        continue;
+      }
+      const antes = await graph.leerFila(a.indice);
+      if (a.tipo === "rellenar" ? antes.id || !lib.filaVacia(antes) : antes.id !== a.pago.id) {
+        otraVez = true;
+        continue;
+      }
+      await graph.rellenarFila(a.indice, fila, antes); // "rellenar" o "actualizar"
+      if (!antes.conFormulas) conFormulas = false;
+      enviados[a.pago.id] = estadoFinal;
+      n++;
+    }
+    if (nuevas.length) {
+      if (!(await graph.anadirFilas(nuevas.map((x) => x.fila)))) conFormulas = false;
+      for (const x of nuevas) enviados[x.id] = x.estado;
+      n += nuevas.length;
+    }
+    if (!conFormulas) await repararFormulas(await graph.leerTabla().catch(() => []));
+    return { enviados: n, otraVez };
+  } catch (e) {
+    return { enviados: n, error: e.message, otraVez: Date.now() > limite };
+  } finally {
+    graph.escribirHasta(Infinity);
+    if (io.tengoCerrojo(cerrojo)) { // si no, otro script lo tomó al caducar y lo que ha guardado es más nuevo
+      if (enviadosLeido) {
+        io.guardarEnviados(enviados);
+        io.archivar(enviados, ahora, DIAS_ARCHIVO);
+      }
+      io.soltarCerrojo();
+    }
+  }
+}
+
+// Límites con nombre en la hoja Movimientos (LimiteOcio… para la primera persona y con prefijo para la segunda);
+// si falta uno, el de por defecto.
+async function leerLimites(factor, prefijo = "") {
+  const limite = async (b) => {
+    try {
+      return await graph.leerNombre(lib.nombreLimite(b.clave, prefijo));
+    } catch (e) {
+      return b.limite;
+    }
+  };
+  const valores = await Promise.all(lib.BARRAS.map(limite));
+  return Object.fromEntries(lib.BARRAS.map((b, i) => [b.clave, Number(valores[i]) * factor]));
+}
+
+async function actualizarResumen() {
+  const ahora = new Date();
+  const config = perfilMod.config();
+  const perfil = perfilMod.perfil();
+  const mes = lib.mesDe(ahora);
+  // Sola la primera llamada, que renueva la sesión si hace falta; el resto a la vez para no agotar el tiempo del widget.
+  const hoja = lib.hojaDe(config, perfil.modo, ahora.getFullYear());
+  let valores = await graph.leerHoja(hoja, "A1:N150");
+  const [tabla, limites] = await Promise.all([graph.leerTabla(), leerLimites(1, perfil.modo === "persona2" ? config.prefijoLimite2 : "")]);
+  guardarRapidas(tabla, ahora);
+  if (await repararFormulas(tabla)) valores = await graph.leerHoja(hoja, "A1:N150");
+  const mias = tabla.filter((f) => (f.quien || perfil.principal) === perfil.yo);
+  const incluidos = mias.filter((f) => f.id && typeof f.fecha === "number" && lib.mesDeSerial(f.fecha) === mes)
+    .map((f) => String(f.id));
+  const sinCategoria = mias.filter((f) => f.categoria === lib.SIN_CATEGORIA).length;
+  const resumen = lib.resumenDesdeValores(valores, mes, limites, incluidos, sinCategoria, ahora.toISOString());
+  resumen.comparado = lib.compararMeses(tabla, ahora, perfil.modo, perfil.principal);
+  io.guardarResumen(resumen);
+  return resumen;
+}
+
+// Otras pestañas del año para el widget (campo Parameter): "persona1", "persona2" o "juntos".
+async function actualizarResumenDe(modo) {
+  const ahora = new Date();
+  const config = perfilMod.config();
+  const valores = await graph.leerHoja(lib.hojaDe(config, modo, ahora.getFullYear()), "A1:N150");
+  const [limites, tabla] = await Promise.all([leerLimites(modo === "juntos" ? 2 : 1, modo === "persona2" ? config.prefijoLimite2 : ""), graph.leerTabla()]);
+  const resumen = lib.resumenDesdeValores(valores, lib.mesDe(ahora), limites, [], 0, ahora.toISOString());
+  resumen.comparado = lib.compararMeses(tabla, ahora, modo, config.persona1);
+  io.guardarResumen(resumen, `resumen-${modo}`);
+  return resumen;
+}
+
+const DIAS_ANIO_CERRADO = 7;
+
+// Todas las pestañas de año, para las gráficas. Las de años pasados apenas cambian: se releen una vez por semana, o
+// siempre con «todo».
+async function actualizarHistorico(modo, todo) {
+  const ahora = new Date();
+  const config = perfilMod.config();
+  const nombre = `historico-${modo}`;
+  const anterior = ((await io.leerResumen(nombre)) || {}).hojas || {};
+  const anios = lib.hojasPorAnio(await graph.leerNombresHojas(), config, modo);
+  const hojas = {};
+  await Promise.all(Object.entries(anios).flatMap(([anio, nombres]) => nombres.map(async (h) => {
+    const x = anterior[h];
+    const vale = x && Number(anio) < ahora.getFullYear() && ahora - new Date(x.leido) < DIAS_ANIO_CERRADO * 86400000;
+    hojas[h] = vale && !todo ? x
+      : Object.assign({ leido: ahora.toISOString() }, lib.serieDeHoja(await graph.leerHoja(h, "A1:N60"), anio));
+  })));
+  const historico = { version: 1, generado: ahora.toISOString(), anios, hojas };
+  io.guardarResumen(historico, nombre);
+  if (modo === perfilMod.perfil().modo) await guardarPrevision(lib.unirHistorico(historico), lib.mesDe(ahora));
+  return historico;
+}
+
+// La primera previsión de cada mes, para poder decir cómo ha cambiado.
+async function guardarPrevision(puntos, mes) {
+  const previsiones = ((await io.leerResumen("previsiones")) || {}).meses || {};
+  const ultimo = puntos.filter((p) => p.total !== null).pop();
+  if (!ultimo || ultimo.mes <= mes || previsiones[mes]) return;
+  io.guardarResumen({ version: 1, meses: Object.assign({}, previsiones, { [mes]: { hasta: ultimo.mes, total: ultimo.total } }) }, "previsiones");
+}
+
+// Resumen del último mes cerrado: { mes, texto }.
+async function cierreDeMes(ahora) {
+  const config = perfilMod.config();
+  const { modo } = perfilMod.perfil();
+  const mes = lib.mesAnterior(lib.mesDe(ahora));
+  const historico = await actualizarHistorico(modo, true);
+  const [valores, limites] = await Promise.all([graph.leerHoja(lib.hojaDe(config, modo, mes.slice(0, 4)), "A1:N150"),
+    leerLimites(1, modo === "persona2" ? config.prefijoLimite2 : "")]);
+  const resumen = lib.resumenDesdeValores(valores, mes, limites, [], 0, ahora.toISOString());
+  const previsiones = ((await io.leerResumen("previsiones")) || {}).meses || {};
+  return { mes, texto: lib.textoCierre(lib.unirHistorico(historico), resumen, mes, previsiones, lib.mesDe(ahora)) };
+}
+
+// Lo gastado en los últimos meses cerrados, con los límites de ahora: [resumen de cada mes].
+async function mesesAnteriores(ahora, cuantos) {
+  const config = perfilMod.config();
+  const { modo } = perfilMod.perfil();
+  const hojas = {};
+  const limites = await leerLimites(1, modo === "persona2" ? config.prefijoLimite2 : "");
+  const resumenes = [];
+  for (const mes of lib.mesesCerrados(ahora, cuantos)) {
+    const hoja = lib.hojaDe(config, modo, mes.slice(0, 4));
+    try {
+      hojas[hoja] = hojas[hoja] || await graph.leerHoja(hoja, "A1:N150");
+    } catch (e) {
+      if (e.codigo === "pestana") continue; // ese año aún no se usaba este Excel
+      throw e;
+    }
+    resumenes.push(lib.resumenDesdeValores(hojas[hoja], mes, limites, [], 0, ahora.toISOString()));
+  }
+  return { resumenes, limites };
+}
+
+module.exports = { apuntarFijos, arreglarIds, copiaSemanal, mesesAnteriores, adelantar, enviar, actualizarResumen, actualizarResumenDe, actualizarHistorico, cierreDeMes };

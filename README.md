@@ -11,6 +11,16 @@ Hace falta un iPhone con Apple Pay, una cuenta personal de Microsoft y las apps 
 
 Cuando haya una versión nueva, el widget te avisa y la instalas con un toque.
 
+## ¿Ya tienes tu propio Excel?
+
+Claude puede adaptarlo: tus hojas se quedan como están y el iPhone apunta en ellas, con tus categorías. Hace falta una cuenta de Claude con [Claude Code](https://claude.com/claude-code).
+
+1. Abre este repositorio con Claude Code. En un ordenador: descárgalo (**Code → Download ZIP**), descomprímelo y abre esa carpeta. En la web: haz antes tu copia en GitHub con **Fork**.
+2. Pásale tu Excel en la conversación y escribe: **«Adapta esto a mi Excel»**.
+3. Te hará unas preguntas sobre cómo lo llevas y te dirá los pasos que quedan.
+
+No subas tu Excel a GitHub: una copia hecha con Fork es pública. Pásaselo solo en la conversación.
+
 ## Tus datos
 
 - Tu Excel está en tu OneDrive. Los scripts no envían tus gastos a nadie más.
@@ -21,6 +31,7 @@ Cuando haya una versión nueva, el widget te avisa y la instalas con un toque.
 ## Qué hay aquí
 
 - `Gastos-para-instalar.zip`: instalador, guía, Excel vacío y scripts.
-- `gastos.json` y `version.json`: la versión 6, que descarga **Gastos-Actualizar**.
+- `gastos.json` y `version.json`: la versión 7, que descarga **Gastos-Actualizar**.
+- `automatizacion/`: el código de los scripts y la herramienta para adaptar un Excel. `CLAUDE.md` y `.claude/`: las instrucciones para Claude.
 
 Se genera solo; no lo edites a mano.

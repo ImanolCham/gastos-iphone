@@ -1,0 +1,7 @@
+# Tu Excel y tu ficha son privados: nunca a git
+*.xlsx
+*.xls
+*.csv
+~$*
+ficha*.json
+__pycache__/

@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "reglas": {
+    "MERCADONA": "Compra comida", "LIDL": "Compra comida", "DIA": "Compra comida", "CARREFOUR": "Compra comida",
+    "ALCAMPO": "Compra comida", "EROSKI": "Compra comida", "SUPECO": "Compra comida", "GADIS": "Compra comida",
+    "FROIZ": "Compra comida", "ALDI": "Compra comida", "CONSUM": "Compra comida",
+    "REPSOL": "Gasolina", "CEPSA": "Gasolina", "GALP": "Gasolina", "BP": "Gasolina", "SHELL": "Gasolina",
+    "PETRONOR": "Gasolina", "BALLENOIL": "Gasolina", "PLENOIL": "Gasolina",
+    "ZARA": "Ropa", "PRIMARK": "Ropa", "PULL BEAR": "Ropa", "BERSHKA": "Ropa", "H M": "Ropa", "SPRINGFIELD": "Ropa",
+    "IKEA": "Cosas de la casa", "LEROY MERLIN": "Cosas de la casa", "ESPACO CASA": "Cosas de la casa",
+    "RENFE": "Transporte", "ALSA": "Transporte", "CABIFY": "Transporte", "UBER": "Transporte", "BOLT": "Transporte",
+    "RYANAIR": "Viajes", "VUELING": "Viajes", "IBERIA": "Viajes", "BOOKING": "Viajes", "AIRBNB": "Viajes"
+  }
+}

@@ -1,0 +1,134 @@
+// gastos-dibujo.js — lo que comparten los widgets: colores, textos, avisos y lectura del Excel con límite de tiempo.
+const lib = importModule("gastos-lib");
+const io = importModule("gastos-io");
+const envio = importModule("gastos-envio");
+const perfilMod = importModule("gastos-perfil");
+
+const TINTA = Color.dynamic(new Color("#18201C"), new Color("#E3E8E5"));
+const TENUE = Color.dynamic(new Color("#59635E"), new Color("#97A29C"));
+const FONDO = Color.dynamic(new Color("#FFFFFF"), new Color("#171D1A"));
+const COLOR_PASTILLA = Color.dynamic(new Color("#D08A1E", 0.22), new Color("#E3A546", 0.28));
+// Para lo que va dentro de una imagen, que no cambia con el modo oscuro: se leen sobre blanco y sobre negro.
+const GRIS = "#7D8882";
+const VERDE = "#3FA56B";
+const ROJO = "#C8402F";
+const AZUL = "#3B82D0";
+
+function texto(pila, contenido, tamano, color, negrita) {
+  const t = pila.addText(contenido);
+  t.font = negrita ? Font.boldSystemFont(tamano) : Font.systemFont(tamano);
+  t.textColor = color;
+  t.lineLimit = 1;
+  t.minimumScaleFactor = 0.7;
+  return t;
+}
+
+// Un enlace propio por zona solo funciona en mediano y grande; en pequeño manda el del widget entero.
+function pastilla(w, contenido, url) {
+  const fila = w.addStack();
+  const p = fila.addStack();
+  if (url) p.url = url;
+  p.backgroundColor = COLOR_PASTILLA;
+  p.cornerRadius = 10;
+  p.setPadding(4, 10, 4, 10);
+  texto(p, contenido, 11, TINTA, true);
+  fila.addSpacer();
+}
+
+// Botón con la hora de los datos. Desde Scriptable 1.8 el propio widget se vuelve a cargar al tocarlo. Las versiones
+// anteriores no pueden: abren un atajo con este nombre y la acción «Refresh All Widgets», que en la 1.8 ya no está.
+const URL_ACTUALIZAR = `shortcuts://run-shortcut?name=${encodeURIComponent("Actualizar gastos")}`;
+
+function botonActualizar(pila, hora) {
+  const p = pila.addStack();
+  if (typeof p.setAction === "function") p.setAction("Actualizar", { id: "actualizar" });
+  else p.url = URL_ACTUALIZAR;
+  p.backgroundColor = new Color(GRIS, 0.22);
+  p.cornerRadius = 9;
+  p.setPadding(3, 8, 3, 8);
+  texto(p, `↻ ${hora}`, 10, TINTA, false);
+}
+
+// iOS corta el widget si tarda demasiado («Received timeout when running script»): pasado este tiempo
+// se dibuja con los últimos totales guardados y el Excel se vuelve a leer en la siguiente actualización.
+const TIEMPO_RED_MS = 10000;
+const TIEMPO_EN_APP_MS = 40000; // al abrirlo a mano no hay prisa
+
+// { resumen } si se ha leído el Excel; { motivo } si no.
+async function leerExcel(lectura, limite = TIEMPO_RED_MS) {
+  try {
+    const agotado = new Promise((resolve) => Timer.schedule(limite, false, () => resolve(null)));
+    const resumen = await Promise.race([lectura, agotado]);
+    return resumen ? { resumen } : { motivo: lib.motivoParada({ codigo: "tiempo" }) };
+  } catch (e) {
+    return { motivo: lib.motivoParada(e, perfilMod.configurado()) };
+  }
+}
+
+const HORAS_ENTRE_CONSULTAS = 24;
+
+// ¿Hay una versión más nueva de los scripts? Se pregunta una vez al día; si falla, se calla.
+async function hayVersionNueva(ahora) {
+  try {
+    const { numero, origen } = importModule("gastos-version");
+    let ultima = await io.leerResumen("version");
+    if (!ultima || ahora - new Date(ultima.consultado) > HORAS_ENTRE_CONSULTAS * 3600000) {
+      const r = new Request(`${origen}/version.json`);
+      r.timeoutInterval = 4;
+      const { version } = JSON.parse((await r.load()).toRawString());
+      ultima = { version, consultado: ahora.toISOString() };
+      io.guardarResumen(ultima, "version");
+    }
+    return ultima.version > numero;
+  } catch (e) {
+    return false;
+  }
+}
+
+// Lo común de las gráficas: qué se pide en Parameter, los datos y el widget con su cabecera. Devuelve null si no hay datos.
+async function prepararGrafica(script) {
+  const CONFIG = perfilMod.config();
+  const { anio, desde, modo } = lib.parametroGrafica(CONFIG, args.widgetParameter);
+  const suModo = modo || perfilMod.perfil().modo;
+  const enWidget = config.runsInWidget;
+  const ahora = new Date();
+  const { resumen, motivo } = await leerExcel(envio.actualizarHistorico(suModo, !enWidget), enWidget ? TIEMPO_RED_MS : TIEMPO_EN_APP_MS);
+  const historico = resumen || (await io.leerResumen(`historico-${suModo}`));
+  const generado = historico ? historico.generado : null;
+  const w = new ListWidget();
+  w.backgroundColor = FONDO;
+  w.setPadding(12, 12, 12, 12);
+  w.url = `scriptable:///run?scriptName=${script}`;
+  w.refreshAfterDate = new Date(Date.now() + 60 * 60 * 1000);
+  const pantalla = Math.min(Device.screenSize().width, Device.screenSize().height); // el widget crece con ella
+  const grande = config.widgetFamily === "large" || !enWidget;
+  return {
+    w, anio, desde, ahora, grande, puntos: lib.unirHistorico(historico), aviso: lib.avisoParada(motivo, generado, ahora),
+    quien: modo ? { juntos: " · JUNTOS", persona1: ` · ${CONFIG.persona1.toUpperCase()}`, persona2: ` · ${CONFIG.persona2.toUpperCase()}` }[modo] : "",
+    hora: generado ? `act. ${lib.horaDatos(generado, ahora)}` : "sin datos",
+    ancho: Math.floor(pantalla * 0.84) - 24,
+    alto: Math.floor(pantalla * (grande ? 0.88 : 0.385)) - 24,
+  };
+}
+
+// Al tocar ↻ el script se ejecuta dos veces: una por el toque, en la que no hay nada que hacer, y otra para dibujar.
+const soloToque = () => !!args.widgetAction;
+
+async function mostrar(w) {
+  if (config.runsInWidget) Script.setWidget(w);
+  else await w.presentLarge();
+}
+
+function lienzo(ancho, alto) {
+  const dc = new DrawContext();
+  dc.size = new Size(ancho, alto);
+  dc.opaque = false;
+  dc.respectScreenScale = true;
+  return dc;
+}
+
+function imagen(pila, dc, ancho, alto) {
+  pila.addImage(dc.getImage()).imageSize = new Size(ancho, alto);
+}
+
+module.exports = { TINTA, TENUE, FONDO, GRIS, VERDE, ROJO, AZUL, texto, pastilla, botonActualizar, leerExcel, hayVersionNueva, prepararGrafica, soloToque, mostrar, lienzo, imagen };
