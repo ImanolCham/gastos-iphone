@@ -96,23 +96,12 @@ function grafica(t, ritmo, tope, dias, ancho, alto) {
   const puntos = (serie) => serie.map((v, i) => [x(i + 1), y(v)]);
   if (anterior) d.discontinua(dc, puntos(anterior.slice(0, dias)), new Color(d.GRIS), 1.5);
   if (tope > 0) d.trazo(dc, [[0, y(tope)], [ancho - derecha, y(tope)]], new Color(d.AZUL), 1.5);
-  const tono = new Color(tope > 0 && t.gastos > tope ? d.ROJO : d.VERDE);
+  const tono = new Color(d.ROJO);
   d.trazo(dc, puntos(actual), tono, 2.5);
   const [cx, cy] = puntos(actual)[actual.length - 1];
   dc.setFillColor(tono);
   dc.fillEllipse(new Rect(cx - 4, cy - 4, 8, 8));
   return dc;
-}
-
-function leyenda(w, partes) {
-  const f = w.addStack();
-  f.centerAlignContent();
-  partes.forEach(([color, nombre], i) => {
-    if (i) f.addSpacer(10);
-    texto(f, "━ ", 9, new Color(color), true);
-    texto(f, nombre, 10, TENUE, false);
-  });
-  f.addSpacer();
 }
 
 function filaVertical(w, b, ancho) {
@@ -145,21 +134,26 @@ function vertical(w, t, ahora, barras, avisos) {
   const anterior = t.ritmo && t.ritmo.anterior;
   const tope = t.ingresos * (1 - t.objetivo / 100);
 
-  texto(w, lib.formatoImporte(Math.round(t.gastos), "EUR"), 28, TINTA, true);
-  const f = w.addStack();
-  f.centerAlignContent();
+  const fila = () => {
+    const f = w.addStack();
+    f.centerAlignContent();
+    return f;
+  };
+  const nombres = fila();
+  texto(nombres, "Gastos", 12, TENUE, false);
+  nombres.addSpacer();
+  texto(nombres, "Ingresos", 12, TENUE, false);
+  const cifras = fila();
+  texto(cifras, lib.formatoImporte(Math.round(t.gastos), "EUR"), 27, new Color(d.ROJO), true);
+  cifras.addSpacer();
+  texto(cifras, lib.formatoImporte(Math.round(t.ingresos), "EUR"), 27, new Color(d.VERDE), true);
+  w.addSpacer(3);
+  const g = fila();
   if (anterior) {
     const mas = Math.round(t.gastos - anterior[Math.min(ahora.getDate(), anterior.length) - 1]);
-    const mes = lib.nombreMes(lib.mesDe(new Date(ahora.getFullYear(), ahora.getMonth() - 1, 1))).split(" ")[0].toLowerCase();
-    texto(f, mas ? `${lib.formatoNumero(Math.abs(mas), 0)} € ${mas > 0 ? "más" : "menos"} que en ${mes} a estas alturas` : `Igual que en ${mes} a estas alturas`,
-      12, new Color(mas > 0 ? d.ROJO : d.VERDE), false);
-  } else texto(f, "gastados este mes", 12, TENUE, false);
-  f.addSpacer();
-  w.addSpacer(6);
-  const g = w.addStack();
-  g.centerAlignContent();
-  texto(g, "Ingresos ", 12, TENUE, false);
-  texto(g, lib.formatoImporte(Math.round(t.ingresos), "EUR"), 12, TINTA, true);
+    const mes = lib.mesCorto(lib.mesDe(new Date(ahora.getFullYear(), ahora.getMonth() - 1, 1))).slice(0, 3);
+    texto(g, mas ? `${lib.formatoNumero(Math.abs(mas), 0)} € ${mas > 0 ? "más" : "menos"} que en ${mes}.` : `Igual que en ${mes}.`, 12, TENUE, false);
+  }
   g.addSpacer();
   if (t.ahorroPct !== null) {
     texto(g, "Ahorro ", 12, TENUE, false);
@@ -176,10 +170,10 @@ function vertical(w, t, ahora, barras, avisos) {
     const altura = Math.min(queda, 190);
     w.addSpacer(8);
     d.imagen(w, grafica(t, { actual, anterior }, tope, dias, ancho, altura), ancho, altura);
-    const partes = [[t.gastos > tope && tope > 0 ? d.ROJO : d.VERDE, "este mes"]];
+    const partes = [[d.ROJO, "este mes"]];
     if (anterior) partes.push([d.GRIS, "mes pasado"]);
     if (tope > 0) partes.push([d.AZUL, `tope para ahorrar: ${lib.formatoNumero(tope, 0)} €`]);
-    leyenda(w, partes);
+    d.leyenda(w, partes);
   }
   for (const [titulo, suyas] of grupos) {
     w.addSpacer();

@@ -398,7 +398,7 @@ function formatoImporte(importe, moneda) {
 function textoConfirmacion(p, otro = null) {
   let texto = `✓ ${formatoImporte(p.importe, p.moneda)} · ${p.categoria}`;
   if (esCasa(p.categoria) && p.personas !== 1) return `${texto} · casa (mitad cada uno)`;
-  if (titular(p, null)) return `${texto} · todo de ${titular(p, null)}`;
+  if (titular(p, null)) return `${texto} · ${p.categoria === INGRESO_EXTRA ? "" : "todo "}de ${titular(p, null)}`;
   if (p.reparto && p.reparto !== "Todo mío") {
     const { miParte, parteOtra } = calcularPartes(p);
     texto += ` · tú ${formatoImporte(redondear(miParte), p.moneda)}`;
@@ -509,7 +509,7 @@ function totalesWidget(resumen, pagos, mes) {
     }
     if ((p.moneda && p.moneda !== "EUR") || p.importe === null || p.importe === undefined) continue;
     if (p.categoria === INGRESO_EXTRA) {
-      t.ingresos += Number(p.importe);
+      t.ingresos += calcularPartes(p).miParte;
       continue;
     }
     if (CATEGORIAS_APARTE.includes(p.categoria) || p.categoria === RECHAZADO) continue;
@@ -1386,6 +1386,12 @@ function formatoCorto(n) {
   return signo + texto;
 }
 
+// Las cifras de un eje. Si en miles saldrían repetidas («9,8k» en todas), enteras: «9.820».
+function etiquetasEje(marcas) {
+  const cortas = marcas.map(formatoCorto);
+  return new Set(cortas).size === cortas.length ? cortas : marcas.map((m) => formatoNumero(m, 0));
+}
+
 // En miles y con signo, sin unidad: 1421 → «+1,4», -350 → «−0,4».
 function formatoMiles(n) {
   const a = Math.abs(n) / 1000;
@@ -1428,5 +1434,5 @@ module.exports = {
   BARRAS, compararMeses, ritmoMes, objetivoAhorro, mesesCerrados, proponerLimites, esCifraFija, vencimientos, pagoFijo, filaQueYaCuenta, leerEntrada, entradaVacia, gastoHablado,
   categoriaHablada, copiaCaducada, avisoCopia, copiasSobrantes, nombreCopia, esCopia, MAXIMO_BARRAS, filasDeGasto, etiquetaFila, opcionesBarras, barrasVisibles, PARTIDAS_VIAJE, viajeDeMoneda,
   repartoRecordado, recordarReparto, etiquetaReparto, avisoLimite, avisoCierre, textoCierre, mesAnterior,
-  filasSinFormulas, hojasPorAnio, serieDeHoja, unirHistorico, datosAnuales, datosDinero, marcasEje, formatoCorto, formatoMiles, formatoSigno, mesCorto, parametroGrafica,
+  filasSinFormulas, hojasPorAnio, serieDeHoja, unirHistorico, datosAnuales, datosDinero, marcasEje, etiquetasEje, formatoCorto, formatoMiles, formatoSigno, mesCorto, parametroGrafica,
 };

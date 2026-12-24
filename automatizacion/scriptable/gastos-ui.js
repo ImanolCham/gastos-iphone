@@ -100,6 +100,18 @@ async function elegirReparto(titulo, salir) {
   return lib.repartoDesdeOpcion(opcion, { otro });
 }
 
+// Un ingreso no se reparte: es de uno o del otro.
+async function elegirDeQuien(titulo, otro, salir) {
+  const a = new Alert();
+  a.title = titulo;
+  a.message = "¿De quién es este ingreso?";
+  a.addAction("Mío");
+  a.addAction(`De ${otro}`);
+  a.addCancelAction(salir);
+  const i = await a.presentAlert();
+  return i === -1 ? null : lib.repartoDesdeOpcion(["todo", "suyo"][i], { otro });
+}
+
 function tituloGasto({ comercio, importe, moneda }) {
   return [comercio, lib.formatoImporte(importe, moneda)].filter(Boolean).join(" · ");
 }
@@ -164,7 +176,10 @@ async function preguntar(base, reglas, { manual = false, conEliminar = false, sa
     if (i === -1) return null;
     etiqueta = `${viaje} · ${lib.PARTIDAS_VIAJE[i]}`;
   }
-  if (!reparto && lib.permiteReparto(categoria, manual)) {
+  if (categoria === lib.INGRESO_EXTRA && otro) {
+    reparto = await elegirDeQuien(titulo, otro, salir);
+    if (!reparto) return null;
+  } else if (!reparto && lib.permiteReparto(categoria, manual)) {
     for (;;) {
       try {
         reparto = await elegirReparto(titulo, salir);

@@ -134,7 +134,7 @@ async function pedirFondo(estado) {
   for (;;) {
     const a = new Alert();
     a.title = "Nueva inversión";
-    a.message = "Pega su ISIN: 12 letras y números, sale en la ficha del fondo. Si no tiene, su valor lo pones tú a mano.";
+    a.message = "Pega su ISIN: 12 letras y números, sale en la ficha del fondo, del ETF o de la acción. Si no tiene, su valor lo pones tú a mano.";
     a.addTextField("ISIN", texto);
     a.addAction("Buscar");
     a.addAction("No tiene ISIN");
@@ -146,7 +146,7 @@ async function pedirFondo(estado) {
     const isin = inv.limpiarIsin(texto);
     const ya = estado.inversiones.find((x) => x.isin === isin);
     if (!inv.esIsin(isin)) {
-      await ui.avisarError("Ese ISIN no está bien escrito. Cópialo otra vez de la ficha del fondo.");
+      await ui.avisarError("Ese ISIN no está bien escrito. Cópialo otra vez de su ficha.");
     } else if (ya) {
       await decir("Ya la tienes", `Es «${ya.nombre}». Si la tienes en dos sitios, apúntalo con «He aportado»: se suma en la misma línea.`);
       return null;
@@ -167,7 +167,7 @@ async function pedirFondo(estado) {
 async function pedirLoQueHay(nombre, conIsin, { escrito = ["", "", ""], mensaje = null } = {}) {
   let textos = escrito;
   for (;;) {
-    const r = await pedir(nombre, mensaje || `¿Cuánto tienes hoy? ${conIsin ? "En euros o en participaciones. " : ""}Y, si lo sabes, cuánto has puesto en total: sin eso, lo ganado se cuenta desde hoy.`,
+    const r = await pedir(nombre, mensaje || `¿Cuánto tienes hoy? ${conIsin ? "En euros o en participaciones (si es una acción, cuántas acciones). " : ""}Y, si lo sabes, cuánto has puesto en total: sin eso, lo ganado se cuenta desde hoy.`,
       [["Vale hoy (€)", textos[0], "decimal"], ...(conIsin ? [["Participaciones", textos[1], "decimal"]] : []), ["Has puesto en total (€)", conIsin ? textos[2] : textos[1], "decimal"]]);
     if (!r) return null;
     textos = r;
@@ -194,7 +194,7 @@ async function nueva(estado) {
   let m;
   let valor = null;
   if (cual === 1) {
-    const p = await pedirMovimiento(nombre, f.isin ? "Pon los euros, las participaciones o las dos cosas." : "¿Cuántos euros?", { conPartes: !!f.isin });
+    const p = await pedirMovimiento(nombre, f.isin ? "Pon los euros, las participaciones (si es una acción, cuántas acciones) o las dos cosas." : "¿Cuántos euros?", { conPartes: !!f.isin });
     if (!p) return;
     m = f.isin ? inv.completarMovimiento(p, f.isin && p.dia < f.serie.puntos[0].dia ? await serieDe(f, p.dia) : f.serie, ultimo.precio) : { euros: p.euros, unidades: 0, exacto: inv.EXACTO };
     Object.assign(m, { que: inv.APORTACION, dia: p.dia });

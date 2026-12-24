@@ -121,7 +121,8 @@ const ABREVIADO = { Glb: "Global", Gbl: "Global", Stk: "Stock", Bd: "Bond", Idx:
 const nombreLargo = (n) => String(n || "").split(/\s+/).map((x) => (Object.hasOwn(ABREVIADO, x) ? ABREVIADO[x] : x)).join(" ").trim();
 
 // El nombre que se propone: sin las palabras que no ayudan a reconocer el fondo.
-const nombreCorto = (n) => nombreLargo(n).split(" ").filter((x) => !/^(Index|Institutional|Plus|Investor|EUR|USD|GBP|Hedged|Acc|Dist|Inc|UCITS|ETF|Fund|A|\(Acc\)|\(Dist\))$/i.test(x)).join(" ") || nombreLargo(n);
+const SOCIEDAD = /,?\s+(S\.?A\.?|N\.?V\.?|Inc\.?|Corporation|Corp\.?|plc|Ltd\.?|SE|AG|Société Européenne)$/i; // «Nestlé S.A.», «Apple Inc.»
+const nombreCorto = (n) => nombreLargo(n).replace(SOCIEDAD, "").split(" ").filter((x) => !/^(Index|Institutional|Plus|Investor|EUR|USD|GBP|Hedged|Acc|Dist|Inc|UCITS|ETF|Fund|A|\(Acc\)|\(Dist\))$/i.test(x)).join(" ") || nombreLargo(n);
 
 function leerEstado({ cartera, movimientos, evolucion, mes }) {
   const filas = (t, hacer) => t.valores.map((v, i) => Object.assign(hacer(v), { fila: t.primera + i }));
@@ -167,6 +168,12 @@ function totales(inversiones, aportado) {
 
 // ---- Lo que cambia con precios nuevos. series: { nombre: serie en euros }.
 
+// Lo que valía una sin ISIN un día pasado: lo último visto hasta entonces y lo aportado después. null si no se vio.
+function valorVisto(estado, x, historia, dia) {
+  const visto = Object.hasOwn(historia, x.nombre) ? puntoEn({ puntos: historia[x.nombre] }, dia) : null;
+  return visto && lib.redondear(visto.precio + suma(deEsta(estado, x).filter((m) => esAportado(m) && m.dia > visto.dia && m.dia <= dia), "euros"));
+}
+
 // Pone en el estado el último precio y el de hace un mes. Devuelve los nombres de las inversiones que han cambiado.
 // historia: { nombre: [{ dia, precio }] }, lo que se ha ido viendo; hace falta si no hay ISIN o si la bolsa no contesta.
 function ponerPrecios(estado, series, hoy, historia = {}) {
@@ -180,8 +187,7 @@ function ponerPrecios(estado, series, hoy, historia = {}) {
     const anterior = puntoEn(serie, hace) || visto;
     // Sin nada de hace un mes, se queda el que hubiera.
     if (anterior) x.inicio = anterior.precio;
-    // Sin ISIN, el valor es el total: se le suma lo aportado entre ese apunte y hace un mes.
-    if (visto && !x.isin) x.inicio = lib.redondear(visto.precio + suma(deEsta(estado, x).filter((m) => esAportado(m) && m.dia > visto.dia && m.dia <= hace), "euros"));
+    if (visto && !x.isin) x.inicio = valorVisto(estado, x, historia, hace);
     const ultimo = puntoEn(serie, hoy);
     if (ultimo && (!x.dia || ultimo.dia >= x.dia)) Object.assign(x, { precio: ultimo.precio, dia: ultimo.dia });
     if (x.inicio === null) x.inicio = x.precio;
@@ -237,26 +243,38 @@ function confirmarPendientes(estado, series) {
 const DIAS_REPASO = 10; // los fondos publican su precio con unos días de retraso
 const MAXIMO_DIAS = 1500;
 
+// Una corrección no es una subida ni una bajada de ese día: el dato ya estaba mal. Cuenta desde el apunte anterior de esa inversión.
+function diaReal(estado, m) {
+  if (m.que !== CORRECCION) return m.dia;
+  const antes = estado.movimientos.filter((o) => o.que !== CORRECCION && mismoNombre(o.nombre, m.nombre) && o.dia <= m.dia).map((o) => o.dia).sort();
+  return antes.pop() || m.dia;
+}
+
+// Desde qué día hay que rehacer la evolución si ha cambiado algo de ese día: las correcciones posteriores pueden contar desde antes.
+const rehacerDesde = (estado, dia) => [dia, ...estado.movimientos.filter((m) => m.dia >= dia).map((m) => diaReal(estado, m))].sort()[0];
+
 // Lo que falta en Evolución y lo que hay que corregir: { nuevas: [{ dia, valor, puesto }], cambiadas: [filas] }.
-// desde: día de un movimiento recién apuntado o borrado, para rehacer desde ahí.
-function planEvolucion(estado, series, hoy, desde = null) {
+// desde: día de un movimiento recién apuntado o borrado, para rehacer desde ahí. Solo entonces se mira la historia: cada iPhone tiene la suya.
+function planEvolucion(estado, series, hoy, desde = null, historia = {}) {
   if (!estado.movimientos.length) return { nuevas: [], cambiadas: [] };
+  const movimientos = estado.movimientos.map((m) => Object.assign({}, m, { dia: diaReal(estado, m) }));
   const valorEn = (dia) => {
     let valor = 0;
     let seguro = true;
     for (const x of estado.inversiones) {
-      const suyos = deEsta(estado, x).filter((m) => m.dia <= dia);
+      const suyos = deEsta({ movimientos }, x).filter((m) => m.dia <= dia);
       if (!suyos.length) continue;
       if (!x.isin) {
-        if (x.dia > dia) seguro = false; // lo que valía entonces ya no se sabe
-        valor += x.precio || 0;
+        const visto = desde && x.dia > dia ? valorVisto(estado, x, historia, dia) : null;
+        if (x.dia > dia && visto === null) seguro = false; // lo que valía entonces ya no se sabe
+        valor += visto === null ? x.precio || 0 : visto;
       } else {
         const p = dia === hoy ? x : puntoEn(series[x.nombre], dia);
         if (!p) seguro = false;
         valor += suma(suyos, "unidades") * ((p || x).precio || 0);
       }
     }
-    return { dia, valor: lib.redondear(valor), puesto: lib.redondear(suma(estado.movimientos.filter((m) => m.dia <= dia), "euros")), seguro };
+    return { dia, valor: lib.redondear(valor), puesto: lib.redondear(suma(movimientos.filter((m) => m.dia <= dia), "euros")), seguro };
   };
   const repaso = [sumarDias(hoy, -DIAS_REPASO), desde].filter(Boolean).sort()[0];
   const cambiadas = estado.evolucion.filter((e) => e.dia >= repaso && e.dia <= hoy).filter((e) => {
@@ -354,4 +372,4 @@ const estaEnlazada = (formulas) => formulas.some((f) => String(f[13]).includes("
 
 module.exports = { APORTACION, VENTA, INICIAL, CORRECCION, EXACTO, ESTIMADO, PENDIENTE, TABLAS, diaDe, serial, diaDeSerial, sumarDias, inicioUltimoMes, diaCorto, diaLargo, leerDia,
   limpiarIsin, esIsin, limpiarNombre, mismoNombre, leerSerie, aEuros, puntoEn, mejorBolsa, mismaClase, leerEstado, nombreLargo, nombreCorto, calcular, ponerPrecios, anotar, completarMovimiento,
-  confirmarPendientes, planEvolucion, rangoDesde, mesDeEnlace, planPestana, estaEnlazada, diasEntre };
+  confirmarPendientes, diaReal, rehacerDesde, planEvolucion, rangoDesde, mesDeEnlace, planPestana, estaEnlazada, diasEntre };

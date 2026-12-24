@@ -123,10 +123,10 @@ Necesita Scriptable 1.8 o posterior. Si al tocarlo dice que no encuentra el ataj
 
 Sáltate este paso si no inviertes. Puedes hacerlo otro día.
 
-**Ten a mano**, de cada fondo o ETF, su **ISIN** (12 letras y números; sale en su ficha, en la app de tu banco o bróker) y cuántas participaciones tienes.
+**Ten a mano**, de cada fondo, ETF o acción, su **ISIN** (12 letras y números; sale en su ficha, en la app de tu banco o bróker) y cuántas participaciones o acciones tienes.
 
 1. En Scriptable, toca **Gastos-Invertir** y luego **Crearlas**. Añade a tu Excel tres pestañas: **Cartera**, **Aportaciones** y **Evolución**.
-2. Toca **Nueva inversión…**, pega el ISIN y toca **Buscar**. Comprueba que el nombre es el de tu fondo y toca **Sí**. Si no tiene ISIN, toca **No tiene ISIN**: su valor lo pones tú.
+2. Toca **Nueva inversión…**, pega el ISIN y toca **Buscar**. Comprueba que el nombre es el de tu inversión y toca **Sí**. Si no tiene ISIN, toca **No tiene ISIN**: su valor lo pones tú.
 3. Ponle un nombre corto y toca **Ya la tenía**.
 4. Escribe las participaciones, o lo que vale hoy, y lo que has puesto en total. Si no sabes cuánto has puesto, déjalo en blanco: lo ganado se cuenta desde hoy.
 5. Repite con las demás. Compara el total con el de tu bróker: puede variar un poco, porque los precios de los fondos llegan con unos días de retraso.
@@ -155,7 +155,7 @@ Sáltate este paso si no inviertes. Puedes hacerlo otro día.
 - **Para corregir un gasto de otro día:** ejecuta **Gastos-Revisar** y elige **Cambiar uno ya apuntado…** (si no hay pendientes, la lista sale directamente). Verás los de este mes y el pasado, y puedes cambiar la categoría, el reparto o el importe, o eliminarlo. También salen los que hayas escrito o copiado a mano en **Movimientos**.
 - **Lo que no pagas con el iPhone (efectivo, tarjeta física, Bizum, internet):** en el widget del mes, toca la barra de su categoría, escribe el importe y pulsa el botón que toque, por ejemplo **Ocio · todo mío**. Es una sola pantalla. «Qué es» es opcional: en blanco, se queda con el nombre de la categoría.
 - **Un gasto que es entero de la otra persona** (si compartís el Excel): al apuntarlo elige **Todo de…** y su nombre. Va a su pestaña y a ti no te cuenta. Si te equivocas, lo corriges desde tu iPhone, en **Gastos-Revisar**. Al pagar con Apple Pay solo lo pregunta en ocio, extras y viajes. Comida, limpieza y cosas de la casa van siempre a medias.
-- **Ingresos, devoluciones, otra moneda o una categoría sin barra:** toca la parte de arriba del widget, escribe el importe y elige la categoría. Con **Aceptar y apuntar otro** sigues con el siguiente.
+- **Ingresos, devoluciones, otra moneda o una categoría sin barra:** toca la parte de arriba del widget, escribe el importe y elige la categoría. Con **Aceptar y apuntar otro** sigues con el siguiente. Si compartís el Excel, en los ingresos te pregunta de quién es.
 - **Para apuntar desde la pantalla de bloqueo:** en **Atajos**, crea uno que abra la URL `scriptable:///run?scriptName=Gastos-Anadir`. Ponlo en el sitio de la linterna o de la cámara al personalizar la pantalla de bloqueo, o en el botón de acción si tu iPhone lo tiene.
 - **Para repartir un gasto grande en varios meses:** toca la parte de arriba del widget, elige **Repartir en varios meses…** y di en cuántos, contando el actual. Si ya estaba apuntado, está en **Gastos-Revisar**. Cada mes cuenta su parte.
 - **Para que otra persona use el mismo Excel:** ejecuta **Gastos-Compartir** y mándale el enlace. Podrá ver y cambiar todo el archivo.
@@ -218,5 +218,5 @@ Ejecuta **Gastos-Actualizar** en Scriptable. Tu Excel sirve igual y no tienes qu
 - **Cada pago se apunta dos veces:** tienes dos automatizaciones encendidas. Deja solo una.
 - **Al pagar sale «No ha llegado ningún pago», o el importe o el comercio salen mal:** borra el atajo y añádelo otra vez con el enlace del paso 4.
 - **El widget dice «En pausa»:** tócalo y elige **Reanudar**.
-- **No encuentra un ISIN:** cópialo otra vez de la ficha del fondo. Si sigue sin salir, usa **No tiene ISIN** y pon su valor a mano.
+- **No encuentra un ISIN:** cópialo otra vez de su ficha. Si sigue sin salir, usa **No tiene ISIN** y pon su valor a mano.
 - **El instalador no funciona:** añade a Scriptable los 34 archivos de la carpeta **Scripts**, sin cambiarles el nombre, y sigue por el paso 3.

@@ -46,15 +46,18 @@ function linea(w, x, hoy, letra, detalle) {
 
 function grafica(evolucion, ancho, alto) {
   const dc = d.lienzo(ancho, alto);
-  const [izquierda, abajo] = [30, 14];
-  const marcas = lib.marcasEje(Math.min(...evolucion.map((e) => Math.min(e.valor, e.puesto))), Math.max(...evolucion.map((e) => Math.max(e.valor, e.puesto))), 3);
+  const cifras = evolucion.flatMap((e) => [e.valor, e.puesto]);
+  const menor = Math.min(...cifras);
+  const marcas = lib.marcasEje(menor, Math.max(...cifras, menor + 3), 3); // al menos de euro en euro
+  const etiquetas = lib.etiquetasEje(marcas);
+  const [izquierda, abajo] = [Math.max(30, ...etiquetas.map((t) => t.length * 5 + 6)), 14];
   const [min, max] = [marcas[0], marcas[marcas.length - 1]];
   const x = (i) => izquierda + 4 + (i / (evolucion.length - 1)) * (ancho - izquierda - 10);
   const y = (v) => 6 + (1 - (v - min) / (max - min || 1)) * (alto - abajo - 8);
-  for (const m of marcas) {
+  marcas.forEach((m, i) => {
     d.trazo(dc, [[izquierda, y(m)], [ancho, y(m)]], new Color(d.GRIS, 0.22), 0.5);
-    d.etiqueta(dc, lib.formatoCorto(m), 0, y(m) - 6, izquierda - 4, "derecha");
-  }
+    d.etiqueta(dc, etiquetas[i], 0, y(m) - 6, izquierda - 4, "derecha");
+  });
   d.trazo(dc, evolucion.map((e, i) => [x(i), y(e.puesto)]), new Color(d.GRIS), 1.5);
   d.trazo(dc, evolucion.map((e, i) => [x(i), y(e.valor)]), new Color(d.AZUL), 2);
   d.etiqueta(dc, inv.diaCorto(evolucion[0].dia), izquierda, alto - 11, 44, "centro");
@@ -107,9 +110,11 @@ async function construir() {
     }
     if (hayGrafica) {
       w.addSpacer(alta ? 12 : 8);
-      const lineas = Math.min(vivas.length, caben) * (detalle ? 35 : alta ? 22 : 15);
-      const queda = alto - (alta ? 128 : 100) - lineas - (aviso ? 28 : 0);
+      const lineas = Math.min(vivas.length, caben) * (detalle ? 34 : alta ? 22 : 15);
+      const queda = alto - (alta ? 106 : 118) - lineas - (aviso ? 28 : 0);
       d.imagen(w, grafica(t.evolucion, ancho, queda), ancho, queda);
+      w.addSpacer(4);
+      d.leyenda(w, [[d.AZUL, "lo que valen"], [d.GRIS, "lo que has puesto"]]);
     } else if (grande) {
       w.addSpacer(10);
       d.texto(w, "La gráfica saldrá mañana, con dos días apuntados.", 11, d.TENUE, false);

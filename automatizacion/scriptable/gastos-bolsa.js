@@ -1,4 +1,4 @@
-// gastos-bolsa.js — precios de fondos y ETF por su ISIN, de Yahoo Finance (gratis y sin clave, pero no es un servicio oficial).
+// gastos-bolsa.js — precios de fondos, ETF y acciones por su ISIN, de Yahoo Finance (gratis y sin clave, pero no es un servicio oficial).
 // Solo se envía el ISIN o el nombre del fondo: nunca cuánto se tiene.
 const inv = importModule("gastos-fondos");
 const YAHOO = "https://query1.finance.yahoo.com";

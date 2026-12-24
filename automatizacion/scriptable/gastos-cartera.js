@@ -188,13 +188,14 @@ async function actualizar({ estado = null, desde = null } = {}) {
   const ahora = new Date();
   const hoy = inv.diaDe(ahora);
   estado = estado || await leer();
+  if (desde) desde = inv.rehacerDesde(estado, desde);
   const series = await leerPrecios(estado, hoy, desde);
   const mesAntes = estado.mes;
   const historia = await leerHistoria();
   const cambian = inv.ponerPrecios(estado, series, hoy, historia);
   guardarHistoria(inv.anotar(historia, estado, hoy));
   const confirmados = inv.confirmarPendientes(estado, series);
-  const { nuevas, cambiadas } = inv.planEvolucion(estado, series, hoy, desde);
+  const { nuevas, cambiadas } = inv.planEvolucion(estado, series, hoy, desde, historia);
   const libreAntes = estado.libre[EVOLUCION];
   const filasEvolucion = estado.evolucion.length;
   estado.evolucion.push(...nuevas);
@@ -265,13 +266,14 @@ async function borrar(id) {
   const m = estado.movimientos.find((x) => x.id === id);
   if (!m) return actualizar({ estado });
   const x = estado.inversiones.find((i) => inv.mismoNombre(i.nombre, m.nombre));
+  const desde = inv.diaReal(estado, m);
   await quitarFila(APORTACIONES, "H", estado.movimientos, m.fila);
   if (x && estado.movimientos.filter((o) => inv.mismoNombre(o.nombre, m.nombre)).length === 1) await quitarFila(CARTERA, "N", estado.inversiones, x.fila);
   else if (x && !x.isin && (m.que === inv.APORTACION || m.que === inv.VENTA)) {
     await graph.escribirRango(CARTERA, `G${x.fila}`, { values: [[lib.redondear((x.precio || 0) - m.euros)]] });
     await corregirHistoria(x.nombre, m.dia, -m.euros);
   }
-  return actualizar({ desde: m.dia });
+  return actualizar({ desde });
 }
 
 // Cambia un movimiento: { dia, euros, unidades, exacto }. valor e inicio: los nuevos de una sin ISIN, que no salen de los movimientos.

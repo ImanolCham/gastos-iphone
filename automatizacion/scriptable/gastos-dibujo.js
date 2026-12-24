@@ -174,8 +174,20 @@ function lienzo(ancho, alto) {
   return dc;
 }
 
+// Qué es cada línea de una gráfica: [[color, nombre]].
+function leyenda(w, partes) {
+  const f = w.addStack();
+  f.centerAlignContent();
+  partes.forEach(([color, nombre], i) => {
+    if (i) f.addSpacer(10);
+    texto(f, "━ ", 9, new Color(color), true);
+    texto(f, nombre, 10, TENUE, false);
+  });
+  f.addSpacer();
+}
+
 function imagen(pila, dc, ancho, alto) {
   pila.addImage(dc.getImage()).imageSize = new Size(ancho, alto);
 }
 
-module.exports = { TINTA, TENUE, FONDO, GRIS, VERDE, ROJO, AZUL, texto, pastilla, botonActualizar, leerExcel, hayVersionNueva, TIEMPO_RED_MS, TIEMPO_EN_APP_MS, tamano, marco, trazo, discontinua, etiqueta, prepararGrafica, soloToque, mostrar, lienzo, imagen };
+module.exports = { TINTA, TENUE, FONDO, GRIS, VERDE, ROJO, AZUL, texto, pastilla, botonActualizar, leerExcel, hayVersionNueva, TIEMPO_RED_MS, TIEMPO_EN_APP_MS, tamano, marco, trazo, discontinua, etiqueta, prepararGrafica, soloToque, mostrar, lienzo, imagen, leyenda };
