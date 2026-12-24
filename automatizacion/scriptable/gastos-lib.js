@@ -1341,19 +1341,21 @@ function unirHistorico(historico) {
   return puntos;
 }
 
-// Los 12 meses de un año para las columnas, y los totales de lo que ya ha pasado (el mes en curso incluido).
-// objetivo: % de los ingresos a ahorrar. tope: lo que se podía gastar ese mes; meta: lo que había que ahorrar en el año.
+// Los 12 meses de las columnas, y los totales de lo que ya ha pasado (el mes en curso incluido). Con anio, de enero a diciembre;
+// sin él, el mes en curso y los 11 anteriores, y enero lleva el año («’27») para ver dónde cambia.
+// objetivo: % de los ingresos a ahorrar. tope: lo que se podía gastar ese mes; meta: lo que había que ahorrar en esos meses.
 function datosAnuales(puntos, anio, mesActual, objetivo = OBJETIVO_AHORRO) {
-  const meses = MESES.map((_, i) => {
-    const mes = `${anio}-${dos(i + 1)}`;
+  const lista = MESES.map((_, i) => `${anio}-${dos(i + 1)}`);
+  if (!anio) for (let i = 11, mes = mesActual; i >= 0; i--, mes = mesAnterior(mes)) lista[i] = mes;
+  const meses = lista.map((mes) => {
     const p = puntos.find((x) => x.mes === mes) || {};
     const hay = typeof p.ingresos === "number" || typeof p.gastos === "number";
     const ingresos = p.ingresos || 0;
     const gastos = p.gastos || 0;
-    return { mes, letra: MESES[i][0], hay, ingresos, gastos, ahorro: ingresos - gastos, tope: ingresos * (1 - objetivo / 100), previsto: mes > mesActual };
+    return { mes, letra: !anio && mes.endsWith("-01") ? `’${mes.slice(2, 4)}` : nombreMes(mes)[0], hay, ingresos, gastos, ahorro: ingresos - gastos, tope: ingresos * (1 - objetivo / 100), previsto: mes > mesActual };
   });
   // De un año que aún no ha empezado solo hay previsión: se suma entera.
-  const cuentan = `${anio}` > mesActual.slice(0, 4) ? meses : meses.filter((m) => !m.previsto);
+  const cuentan = anio && `${anio}` > mesActual.slice(0, 4) ? meses : meses.filter((m) => !m.previsto);
   const suma = (k) => cuentan.reduce((t, m) => t + m[k], 0);
   return { anio, meses, objetivo, meta: (suma("ingresos") * objetivo) / 100, ingresos: suma("ingresos"), gastos: suma("gastos"), ahorro: suma("ahorro"),
     maximo: Math.max(0, ...meses.map((m) => Math.max(m.ingresos, m.gastos))) };

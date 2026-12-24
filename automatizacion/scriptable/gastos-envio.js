@@ -395,7 +395,8 @@ async function actualizarHistorico(modo, todo) {
   const objetivo = leerObjetivo(modo);
   await Promise.all(Object.entries(anios).flatMap(([anio, nombres]) => nombres.map(async (h) => {
     const x = anterior[h];
-    const vale = x && Number(anio) < ahora.getFullYear() && ahora - new Date(x.leido) < DIAS_ANIO_CERRADO * 86400000;
+    // Diciembre se puede tocar durante enero: el año no está cerrado hasta febrero.
+    const vale = x && new Date(x.leido) >= new Date(Number(anio) + 1, 1, 1) && ahora - new Date(x.leido) < DIAS_ANIO_CERRADO * 86400000;
     hojas[h] = vale && !todo ? x
       : Object.assign({ leido: ahora.toISOString() }, lib.serieDeHoja(await graph.leerHoja(h, "A1:N60"), anio));
   })));

@@ -51,7 +51,7 @@ function total(pila, nombre, valor) {
   d.texto(pila, valor, 11, d.TINTA, true);
 }
 
-// ---- Grande vertical: totales, el ahorro del año frente al objetivo y las columnas con el % ahorrado encima.
+// ---- Grande vertical: totales, el ahorro frente al objetivo y las columnas con el % ahorrado encima.
 function barraObjetivo(t, ancho) {
   const [alto, grueso] = [15, 9];
   const dc = d.lienzo(ancho, alto);
@@ -94,7 +94,7 @@ function vertical(g, t) {
     g.w.addSpacer(12);
     const falta = Math.round(t.meta - t.ahorro);
     const pct = lib.formatoNumero(t.objetivo, Number.isInteger(t.objetivo) ? 0 : 1);
-    linea(g.w, ["Ahorro del año", 12, d.TINTA, false], [`${Math.round((t.ahorro / t.ingresos) * 100)} % de lo ingresado`, 12, d.TINTA, true]);
+    linea(g.w, [t.anio ? "Ahorro del año" : "Ahorro de los 12 meses", 12, d.TINTA, false], [`${Math.round((t.ahorro / t.ingresos) * 100)} % de lo ingresado`, 12, d.TINTA, true]);
     g.w.addSpacer(4);
     const { dc, alto } = barraObjetivo(t, largo);
     d.imagen(g.w, dc, largo, alto);
@@ -131,11 +131,11 @@ function vertical(g, t) {
 
 async function construir() {
   const g = await d.prepararGrafica("Gastos-Anual");
-  const t = lib.datosAnuales(g.puntos, g.anio || g.ahora.getFullYear(), lib.mesDe(g.ahora), g.objetivo);
+  const t = lib.datosAnuales(g.puntos, g.anio, lib.mesDe(g.ahora), g.objetivo);
 
   const cabecera = g.w.addStack();
   cabecera.centerAlignContent();
-  d.texto(cabecera, `${t.anio}${g.quien}`, 13, d.TINTA, true);
+  d.texto(cabecera, `${t.anio || (g.alta ? "ÚLTIMOS 12 MESES" : "12 meses")}${g.quien}`, 13, d.TINTA, true);
   if (!g.alta) {
     clave(cabecera, d.VERDE, "Ingresos");
     clave(cabecera, d.ROJO, "Gastos");
@@ -146,7 +146,7 @@ async function construir() {
   g.w.addSpacer(g.alta ? 10 : 6);
 
   if (!t.maximo) {
-    if (!g.aviso) d.texto(g.w, `No hay ingresos ni gastos de ${t.anio} en el Excel.`, 12, d.TENUE, false);
+    if (!g.aviso) d.texto(g.w, `No hay ingresos ni gastos ${t.anio ? `de ${t.anio}` : "de los últimos 12 meses"} en el Excel.`, 12, d.TENUE, false);
   } else if (g.alta) {
     vertical(g, t);
   } else {

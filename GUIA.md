@@ -88,7 +88,7 @@ Hay tres más. Se añaden igual, eligiendo otro script:
 | Script | Qué enseña |
 |---|---|
 | **Gastos-Widget** | Cómo va el mes: ingresos, gastos, ahorro y cada categoría con su límite. |
-| **Gastos-Anual** | Ingresos en verde y gastos en rojo de cada mes, y lo que llevas ahorrado en el año. |
+| **Gastos-Anual** | Ingresos en verde y gastos en rojo de los últimos 12 meses, contando el actual, y lo que has ahorrado en ellos. |
 | **Gastos-Dinero** | Tu dinero total, mes a mes. La línea discontinua es lo que prevé el Excel. |
 | **Gastos-Inversiones** | Cuánto valen tus inversiones y lo que ganas o pierdes. Ponlo después del paso 7. |
 
@@ -96,9 +96,9 @@ Valen en mediano y grande. Desde iOS 27 también en **grande vertical**, que es 
 
 Antes de ponerlos, ejecuta cada uno una vez en Scriptable: la primera lectura es la más lenta.
 
-**La raya azul** de las gráficas es lo máximo que puedes gastar ese mes para llegar a tu objetivo de ahorro. En Gastos-Anual, los meses que faltan salen más claros, con lo que prevé el Excel.
+**La raya azul** de las gráficas es lo máximo que puedes gastar ese mes para llegar a tu objetivo de ahorro. En Gastos-Anual, **’27** marca enero de 2027: a su izquierda están los meses del año anterior.
 
-En el campo **Parameter** de Gastos-Anual y Gastos-Dinero puedes escribir un año, por ejemplo `2027`. En Gastos-Dinero es desde cuándo empezar, y también vale con mes: `5/2027`.
+En el campo **Parameter** de Gastos-Anual y Gastos-Dinero puedes escribir un año, por ejemplo `2027`. Gastos-Anual enseña entonces ese año de enero a diciembre, con los meses que faltan más claros, según lo que prevé el Excel. En Gastos-Dinero es desde cuándo empezar, y también vale con mes: `5/2027`.
 
 ### Varios en el mismo sitio
 
