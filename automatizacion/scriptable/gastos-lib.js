@@ -210,7 +210,7 @@ function opcionDirecta(r, otro, manual) {
 function opcionesBarra(categorias, rapidas, otro) {
   const suyas = categorias.filter((c) => CATEGORIAS_MENU.includes(c));
   const normales = suyas.flatMap((categoria) => (permiteReparto(categoria, true)
-    ? ["todo", ...(otro ? ["medias"] : [])].map((o) => ({ categoria, ...repartoDesdeOpcion(o, { otro }) }))
+    ? ["todo", ...(otro ? ["medias", "suyo"] : [])].map((o) => ({ categoria, ...repartoDesdeOpcion(o, { otro }) }))
     : [{ categoria, ...repartoPorDefecto(categoria, !otro) }]));
   const opciones = rapidas.filter((r) => suyas.includes(r.categoria) && repartoVale(r, otro)).concat(normales)
     .map((r) => opcionDirecta(r, otro, true))
@@ -259,9 +259,20 @@ function repartoPorDefecto(categoria, solo = false) {
   return { reparto: "Todo mío", personas: 1, otra_incluida: false, mi_parte_fija: null };
 }
 
+// «Todo de Ana», apuntado desde el iPhone de Luis: en el Excel es una fila como las que apunta ella, con su nombre en «Quién»
+// y «Todo mío». Así cuenta solo en su pestaña sin tocar ninguna fórmula.
+const DE_OTRO = "Todo de ";
+
+// De quién es la fila de un pago apuntado en el iPhone de «quien».
+function titular(pago, quien) {
+  const reparto = String(pago.reparto || "");
+  return reparto.startsWith(DE_OTRO) ? reparto.slice(DE_OTRO.length) : quien;
+}
+
 function repartoDesdeOpcion(opcion, datos = {}) {
   if (opcion === "todo") return { reparto: "Todo mío", personas: 1, otra_incluida: false, mi_parte_fija: null };
   if (opcion === "medias") return { reparto: datos.otro ? `Con ${datos.otro}` : "A medias", personas: 2, otra_incluida: true, mi_parte_fija: null };
+  if (opcion === "suyo") return { reparto: DE_OTRO + datos.otro, personas: 1, otra_incluida: false, mi_parte_fija: null };
   if (opcion === "varios") {
     const personas = parseInt(datos.personas, 10);
     if (!(personas >= 2)) throw new Error("Tienen que ser al menos 2 personas");
@@ -284,21 +295,23 @@ function repartoRecordado(repartos, comercio, otro, categoria = null) {
   return r && (!categoria || r.categoria === categoria) && repartoVale(r, otro) ? r : null;
 }
 
-// «Pongo mi parte» no se recuerda: la cantidad cambia cada vez.
+// «Pongo mi parte» no se recuerda: la cantidad cambia cada vez. Lo de la otra persona tampoco: por voz se le apuntaría sin preguntar.
 function recordarReparto(repartos, comercio, pago) {
   const clave = claveRegla(comercio);
-  if (!clave || pago.reparto === "Mi parte fija") return repartos || {};
+  if (!clave || pago.reparto === "Mi parte fija" || titular(pago, null)) return repartos || {};
   const { categoria, reparto, personas, otra_incluida } = pago;
   return Object.assign({}, repartos, { [clave]: { categoria, reparto, personas, otra_incluida } });
 }
 
 function etiquetaReparto(r, otro) {
   if (r.reparto === "Entre N") return `${r.categoria} · entre ${r.personas}${r.otra_incluida ? `, con ${otro}` : ""}`;
+  if (titular(r, null)) return `${r.categoria} · todo de ${otro}`;
   return `${r.categoria} · ${r.reparto === "Todo mío" ? "todo mío" : `a medias con ${otro}`}`;
 }
 
 function calcularPartes(pago) {
   const importe = Number(pago.importe) || 0;
+  if (titular(pago, null)) return { miParte: 0, parteOtra: importe };
   if (esCasa(pago.categoria) && pago.personas !== 1) return { miParte: importe / 2, parteOtra: importe / 2 };
   if (pago.mi_parte_fija !== null && pago.mi_parte_fija !== undefined) {
     return { miParte: Number(pago.mi_parte_fija), parteOtra: 0 };
@@ -385,6 +398,7 @@ function formatoImporte(importe, moneda) {
 function textoConfirmacion(p, otro = null) {
   let texto = `✓ ${formatoImporte(p.importe, p.moneda)} · ${p.categoria}`;
   if (esCasa(p.categoria) && p.personas !== 1) return `${texto} · casa (mitad cada uno)`;
+  if (titular(p, null)) return `${texto} · todo de ${titular(p, null)}`;
   if (p.reparto && p.reparto !== "Todo mío") {
     const { miParte, parteOtra } = calcularPartes(p);
     texto += ` · tú ${formatoImporte(redondear(miParte), p.moneda)}`;
@@ -513,7 +527,7 @@ function avisoLimite(resumen, pagos, pago, enviados, ahora) {
   const mes = mesDe(ahora);
   const b = BARRAS.find((x) => x.categorias.includes(pago.categoria));
   if (!b || !resumen || resumen.mes !== mes || mesDe(new Date(pago.fecha)) !== mes) return null;
-  if (pago.eliminado || !(pago.importe > 0) || (pago.moneda && pago.moneda !== "EUR")) return null;
+  if (pago.eliminado || titular(pago, null) || !(pago.importe > 0) || (pago.moneda && pago.moneda !== "EUR")) return null;
   // Lo ya enviado antes de leer el resumen y que no está en él se borró del Excel a propósito.
   const cuentan = pagos.filter((p) => p.id === pago.id || !esFinal((enviados || {})[p.id]) || p.fecha > resumen.generado);
   const { gastado, limite } = totalesWidget(resumen, cuentan, mes)[b.clave];
@@ -650,10 +664,10 @@ function filaTabla(pago, cambio, notasExtra = [], quien = "") {
   }
   const v = {
     "ID": pago.id, "Fecha": serialExcel(new Date(pago.fecha)), "Comercio": textoCelda(pago.comercio), "Categoría": pago.categoria,
-    "Importe €": importe, "Reparto": pago.reparto, "Personas": pago.personas,
+    "Importe €": importe, "Reparto": titular(pago, null) ? "Todo mío" : pago.reparto, "Personas": pago.personas,
     "Otra persona incluida": pago.otra_incluida ? "Sí" : "No", "Mi parte fija €": fija, "Moneda": pago.moneda || "EUR",
     "Importe original": pago.importe === null || pago.importe === undefined ? "" : pago.importe,
-    "Origen": pago.origen, "Nota": notas.join("; "), "Quién": textoCelda(quien),
+    "Origen": pago.origen, "Nota": notas.join("; "), "Quién": textoCelda(titular(pago, quien)),
   };
   return COLUMNAS.map((c) => (CALCULADAS.includes(c) ? null : v[c]));
 }
@@ -718,14 +732,14 @@ function planificarEnvio(pagos, tabla, enviados, ahora, minutosHuerfano = 10, se
       acciones.push({ tipo, pago: p, indice: i, duplicado: false });
       continue;
     }
-    const duplicado = vistas.some((f) => esDuplicado(p, f, segundosDup, quien, principal));
+    const duplicado = vistas.some((f) => esDuplicado(p, f, segundosDup, titular(p, quien), principal));
     if (libre !== null) {
       acciones.push({ tipo: "rellenar", pago: p, indice: libre, duplicado });
       libre = null;
     } else {
       acciones.push({ tipo: "anadir", pago: p, indice: null, duplicado });
     }
-    vistas.push({ id: p.id, quien, fecha: serialExcel(new Date(p.fecha)), comercio: p.comercio, importe: p.importe, moneda: p.moneda || "EUR", importeOriginal: p.importe });
+    vistas.push({ id: p.id, quien: titular(p, quien), fecha: serialExcel(new Date(p.fecha)), comercio: p.comercio, importe: p.importe, moneda: p.moneda || "EUR", importeOriginal: p.importe });
   }
   return acciones;
 }
@@ -1184,9 +1198,14 @@ function listaRevision(pagos, tabla, enviados, ahora, quien = "", principal = qu
   for (const f of tabla || []) {
     if (!f.id) continue;
     enExcel.add(String(f.id));
-    if ((f.quien || principal) !== quien || typeof f.fecha !== "number") continue;
+    if (typeof f.fecha !== "number") continue;
     const p = enIphone.get(String(f.id));
-    lista.push(p && porEnviar(p) ? p : pagoDesdeFila(f, p));
+    const de = f.quien || principal;
+    // De la otra persona, solo lo que se le apuntó desde este iPhone y sigue siendo todo suyo.
+    const suyo = de !== quien && !!p && titular(p, quien) === de && f.reparto === "Todo mío";
+    if (p && porEnviar(p) && (de === quien || suyo)) lista.push(p);
+    else if (de === quien) lista.push(pagoDesdeFila(f, p));
+    else if (suyo) lista.push(Object.assign(pagoDesdeFila(f, p), { reparto: p.reparto }));
   }
   for (const p of enIphone.values()) {
     if (enExcel.has(p.id)) continue;

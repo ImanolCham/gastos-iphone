@@ -70,7 +70,7 @@ async function elegirCategoria(titulo, opciones, conEliminar, salir) {
 
 async function elegirReparto(titulo, salir) {
   const { otro } = perfilMod.perfil();
-  const opciones = [["todo", "Todo mío"], ...(otro ? [["medias", `A medias con ${otro}`]] : []),
+  const opciones = [["todo", "Todo mío"], ...(otro ? [["medias", `A medias con ${otro}`], ["suyo", `Todo de ${otro}`]] : []),
     ["varios", "Entre varios…"], ["fija", "Pongo mi parte"]];
   const a = new Alert();
   a.title = titulo;

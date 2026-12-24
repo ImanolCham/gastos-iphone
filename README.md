@@ -35,7 +35,7 @@ No subas tu Excel a GitHub: una copia hecha con Fork es pública. Pásaselo solo
 ## Qué hay aquí
 
 - `Gastos-para-instalar.zip`: instalador, guía, Excel vacío y scripts.
-- `gastos.json` y `version.json`: la versión 8, que descarga **Gastos-Actualizar**.
+- `gastos.json` y `version.json`: la versión 9, que descarga **Gastos-Actualizar**.
 - `automatizacion/`: el código de los scripts y la herramienta para adaptar un Excel. `CLAUDE.md` y `.claude/`: las instrucciones para Claude.
 
 Se genera solo; no lo edites a mano.
