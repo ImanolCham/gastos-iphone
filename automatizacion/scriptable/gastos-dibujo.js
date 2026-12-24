@@ -187,7 +187,14 @@ function leyenda(w, partes) {
 }
 
 function imagen(pila, dc, ancho, alto) {
-  pila.addImage(dc.getImage()).imageSize = new Size(ancho, alto);
+  const dibujo = dc.getImage();
+  if (dibujo) {
+    pila.addImage(dibujo).imageSize = new Size(ancho, alto);
+  } else { // sin nada pintado (un mes sin datos) no hay imagen: se deja su hueco
+    const hueco = pila.addStack();
+    hueco.size = new Size(ancho, alto);
+    hueco.addSpacer();
+  }
 }
 
 module.exports = { TINTA, TENUE, FONDO, GRIS, VERDE, ROJO, AZUL, texto, pastilla, botonActualizar, leerExcel, hayVersionNueva, TIEMPO_RED_MS, TIEMPO_EN_APP_MS, tamano, marco, trazo, discontinua, etiqueta, prepararGrafica, soloToque, mostrar, lienzo, imagen, leyenda };
