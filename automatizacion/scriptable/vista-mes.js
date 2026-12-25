@@ -5,12 +5,13 @@ const envio = importModule("gastos-envio");
 const perfilMod = importModule("gastos-perfil");
 const ui = importModule("gastos-ui");
 const d = importModule("gastos-dibujo");
+const clasificar = importModule("gastos-clasificar");
 const { TINTA, TENUE, FONDO, texto, pastilla, botonActualizar, leerExcel, hayVersionNueva, tamano } = d;
 
 const TIEMPO_COPIA_MS = 5000;
 const PISTA = new Color("#8A948F", 0.25);
-const URL_REVISAR = "scriptable:///run?scriptName=Gastos-Revisar";
-const URL_ANADIR = "scriptable:///run?scriptName=Gastos-Anadir";
+const URL_REVISAR = lib.enlacePanel({ revisar: true });
+const urlApuntar = (categorias = []) => lib.enlacePanel({ apuntar: categorias });
 // Campo Parameter del widget: vacío = tu pestaña; «juntos» = las dos personas; un nombre = la de esa persona.
 const CONFIG = perfilMod.config();
 const MODO = lib.parametroGrafica(CONFIG, args.widgetParameter).modo;
@@ -49,7 +50,7 @@ function cifras(pila, datos) {
 function filaBarra(w, datos, ancho, grande, columna) {
   const ratio = datos.limite > 0 ? datos.gastado / datos.limite : 0;
   const s = w.addStack();
-  if (datos.categorias.length) s.url = `${URL_ANADIR}&categorias=${encodeURIComponent(datos.categorias.join(","))}`;
+  if (datos.categorias.length) s.url = urlApuntar(datos.categorias);
   if (grande) {
     s.layoutVertically();
     const linea = s.addStack();
@@ -107,7 +108,7 @@ function grafica(t, ritmo, tope, dias, ancho, alto) {
 function filaVertical(w, b, ancho) {
   const s = w.addStack();
   s.centerAlignContent();
-  if (b.categorias.length) s.url = `${URL_ANADIR}&categorias=${encodeURIComponent(b.categorias.join(","))}`;
+  if (b.categorias.length) s.url = urlApuntar(b.categorias);
   const e = s.addStack();
   e.size = new Size(96, 0);
   texto(e, b.etiqueta, 12, TINTA, false);
@@ -194,26 +195,28 @@ async function leerEnviados() {
   }
 }
 
-async function enLinea(ahora, delMes) {
+async function enLinea(ahora, delMes, l) {
+  if (l) return envio.actualizarResumen(l); // el panel ya ha enviado lo que esperaba
   // También el mes pasado: sus gastos se pueden cambiar desde «Revisar pagos».
   const anterior = await io.leerPendientes(lib.prefijoMes(new Date(ahora.getFullYear(), ahora.getMonth() - 1, 1)));
   if (lib.hayQueEnviar(delMes.concat(anterior), await leerEnviados(), ahora)) await envio.enviar();
   return envio.actualizarResumen();
 }
 
-async function datosDe(modo, ahora, limite) {
-  const { resumen, motivo } = await leerExcel(envio.actualizarResumenDe(modo), limite);
+async function datosDe(modo, ahora, limite, l) {
+  const { resumen, motivo } = await leerExcel(envio.actualizarResumenDe(modo, l), limite);
   const t = lib.totalesWidget(resumen || (await io.leerResumen(`resumen-${modo}`)), [], lib.mesDe(ahora));
   return Object.assign(t, { aviso: lib.avisoParada(motivo, t.generado, ahora), tabla: resumen && resumen.tabla });
 }
 
 // modo: null para la pestaña propia. tabla: Movimientos tal como se acaba de leer; sin ella, no se ha podido.
+// l: el lector del panel, que antes de crearlo ya ha apuntado los gastos fijos y enviado lo pendiente.
 // despues: lista donde dejar lo que no hace falta para enseñar el mes; sin ella, se espera.
-async function datos(ahora, modo = MODO, limite = d.TIEMPO_RED_MS, despues = null) {
-  await envio.apuntarFijos(ahora).catch(() => {});
-  if (modo) return datosDe(modo, ahora, limite);
+async function datos(ahora, modo = MODO, limite = d.TIEMPO_RED_MS, despues = null, l = undefined) {
+  if (!l) await envio.apuntarFijos(ahora).catch(() => {});
+  if (modo) return datosDe(modo, ahora, limite, l);
   const delMes = await io.leerPendientes(lib.prefijoMes(ahora));
-  const { resumen, motivo } = await leerExcel(enLinea(ahora, delMes), limite);
+  const { resumen, motivo } = await leerExcel(enLinea(ahora, delMes, l), limite);
   // Lo ya enviado como definitivo no es pendiente aunque no esté en el Excel: si falta, es que se borró a propósito.
   const enviados = await leerEnviados();
   const pagos = delMes.filter((p) => !lib.esFinal(enviados[p.id]));
@@ -225,7 +228,7 @@ async function datos(ahora, modo = MODO, limite = d.TIEMPO_RED_MS, despues = nul
   };
   if (despues) despues.push(luego);
   else await luego();
-  return Object.assign(t, { aviso: lib.avisoParada(motivo, t.generado, ahora), tabla: resumen && resumen.tabla });
+  return Object.assign(t, { aviso: lib.avisoParada(motivo, t.generado, ahora), tabla: resumen && resumen.tabla, delMes, enviados });
 }
 
 // Lo mismo con lo último guardado, ya leído del iPhone.
@@ -239,7 +242,7 @@ async function construir() {
   const w = new ListWidget();
   w.backgroundColor = FONDO;
   w.setPadding(14, 16, 14, 16);
-  w.url = URL_ANADIR;
+  w.url = urlApuntar();
   w.refreshAfterDate = new Date(Date.now() + 5 * 60 * 1000);
 
   const cabecera = w.addStack();
@@ -254,8 +257,16 @@ async function construir() {
   const { grande, alta } = tamano();
   const eleccion = ((await io.leerResumen("barras")) || {}).barras;
   const barras = lib.barrasVisibles(eleccion, t, grande, MODO === "juntos" ? 2 : 1);
+  // Con sitio y desde Scriptable 1.8, lo que no tiene categoría se clasifica aquí mismo.
+  const botones = !MODO && grande && config.runsInWidget && typeof cabecera.setAction === "function";
+  t.propuesta = botones && t.sinCategoria ? await clasificar.propuesta(t.delMes, t.tabla, t.enviados).catch(() => null) : null;
+  t.reciente = botones ? await clasificar.reciente(ahora).catch(() => null) : null;
+  if (!alta && t.propuesta) { // el cuadrado es más bajo: si con las barras y los avisos no caben, la pastilla de siempre
+    const alto = Math.floor(Math.min(Device.screenSize().width, Device.screenSize().height) * 0.9) - 28;
+    if (alto - 76 - barras.length * 22 - [t.aviso, t.pendientes, t.reciente, nueva].filter(Boolean).length * 30 < 64) t.propuesta = null;
+  }
   if (alta) {
-    vertical(w, t, ahora, barras, [t.aviso, t.pendientes, t.sinCategoria, nueva].filter(Boolean).length);
+    vertical(w, t, ahora, barras, [t.aviso, t.pendientes, t.propuesta || t.sinCategoria, t.propuesta, t.reciente, nueva].filter(Boolean).length);
     return pie(w, t, nueva, true);
   }
 
@@ -278,25 +289,67 @@ async function construir() {
   return pie(w, t, nueva, grande);
 }
 
+function boton(pila, nombre, accion, lineas, ancho = null) {
+  const b = pila.addStack();
+  b.setAction(nombre, { id: accion });
+  b.backgroundColor = d.COLOR_PASTILLA;
+  b.cornerRadius = 9;
+  b.setPadding(4, 8, 4, 8);
+  if (ancho) b.size = new Size(ancho, 36);
+  b.layoutVertically();
+  for (const [contenido, tamanoLetra, negrita] of lineas) texto(b, contenido, tamanoLetra, negrita ? TINTA : TENUE, negrita);
+}
+
+// El último pago sin categoría, con un botón por cada cosa que suele ser. Al tocar su nombre se abre en el panel.
+function porClasificar(w, { titulo, id, quedan, opciones }) {
+  w.addSpacer(6);
+  const f = w.addStack();
+  const nombre = f.addStack();
+  nombre.url = lib.enlacePanel({ editar: id });
+  texto(nombre, `¿${titulo}?`, 12, TINTA, true);
+  f.addSpacer();
+  if (quedan) {
+    const mas = f.addStack();
+    mas.url = URL_REVISAR;
+    texto(mas, `y ${quedan} más ›`, 11, TENUE, false);
+  }
+  w.addSpacer(4);
+  const fila = w.addStack();
+  const ancho = Math.floor((Math.floor(Math.min(Device.screenSize().width, Device.screenSize().height) * 0.86) - 32 - 6 * (opciones.length - 1)) / opciones.length);
+  opciones.forEach((o, i) => {
+    if (i) fila.addSpacer(6);
+    boton(fila, `${o.categoria} ${o.detalle}`.trim(), o.accion, [[o.categoria, 12, true], ...(o.detalle ? [[o.detalle, 9, false]] : [])], ancho);
+  });
+}
+
 // Avisos de abajo.
 function pie(w, t, nueva, grande) {
   if (t.aviso) {
     w.addSpacer(6);
-    pastilla(w, t.aviso.texto, t.aviso.script && `scriptable:///run?scriptName=${t.aviso.script}`);
+    pastilla(w, t.aviso.texto, t.aviso.script && lib.enlaceAviso(t.aviso.script));
     if (!grande) return w; // en el mediano no cabe nada más
   }
   if (t.pendientes) {
     w.addSpacer(6);
     texto(w, `${t.pendientes} ${t.pendientes === 1 ? "pago" : "pagos"} aún no en Excel`, 10, TENUE, false);
   }
-  if (t.sinCategoria) {
+  if (t.reciente) {
+    w.addSpacer(6);
+    const f = w.addStack();
+    f.centerAlignContent();
+    texto(f, t.reciente.texto, 11, TENUE, false);
+    f.addSpacer(8);
+    boton(f, "Deshacer", t.reciente.accion, [["Deshacer", 11, true]]);
+  }
+  if (t.propuesta) porClasificar(w, t.propuesta);
+  else if (t.sinCategoria) {
     w.addSpacer(6);
     pastilla(w, `${t.sinCategoria} sin categoría · Revisar ›`, URL_REVISAR);
     if (!grande) return w;
   }
   if (nueva) {
     w.addSpacer(6);
-    pastilla(w, "Hay versión nueva · Toca", "scriptable:///run?scriptName=Gastos-Actualizar");
+    pastilla(w, "Hay versión nueva · Toca", lib.enlaceAviso("Gastos-Actualizar"));
   }
   return w;
 }

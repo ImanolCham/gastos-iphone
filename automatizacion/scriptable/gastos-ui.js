@@ -222,7 +222,7 @@ async function avisar(pago, ...estados) {
   n.title = pago.eliminado ? "Gasto eliminado" : "Gasto apuntado";
   n.body = [pago.eliminado ? tituloGasto(pago) : lib.textoConfirmacion(pago, perfilMod.perfil().otro), ...estados]
     .filter(Boolean).join(" · ") + (deLimite ? `\n${deLimite}` : "");
-  if (!pago.eliminado) n.openURL = urlRevisar(pago.id) + (pago.automatico ? "" : "&acciones=1");
+  if (!pago.eliminado) n.openURL = urlRevisar(pago.id);
   await n.schedule().catch(() => {}); // sin permiso de avisos, se envía igual
 }
 
@@ -232,7 +232,7 @@ async function avisarSinPago() {
   n.identifier = "gastos-sin-pago";
   n.title = "No ha llegado ningún pago";
   n.body = "Si no has pagado, todo va bien: salta solo con Apple Pay. Si acabas de pagar, toca aquí y apúntalo.";
-  n.openURL = "scriptable:///run?scriptName=Gastos-Anadir";
+  n.openURL = lib.enlacePanel({ apuntar: [] });
   await n.schedule().catch(() => {});
 }
 
@@ -267,7 +267,7 @@ async function avisarYEnviar(avisar) {
 }
 
 function urlRevisar(id) {
-  return "scriptable:///run?scriptName=Gastos-Revisar" + (id ? `&id=${encodeURIComponent(id)}` : "");
+  return lib.enlacePanel(id ? { editar: id } : { revisar: true });
 }
 
 // Lo que el panel puso en el enlace para volver tal como estaba; null si este script no se ha abierto desde él.
@@ -303,7 +303,7 @@ async function programarAvisosPausa(desde) {
     n.identifier = idsPausa[i];
     n.title = "Los gastos siguen en pausa";
     n.body = "Lo que pagas se guarda en el iPhone, pero no llega al Excel. Toca para reanudar.";
-    n.openURL = "scriptable:///run?scriptName=Gastos-Pausa";
+    n.openURL = lib.enlacePanel({ ajuste: "pausa" });
     n.setTriggerDate(new Date(Number(desde) + horas * 3600000));
     await n.schedule();
   }
@@ -320,7 +320,7 @@ async function programarCierre(t, ahora) {
   n.identifier = `gastos-cierre-${t.mes}`; // el mismo aviso se sustituye cada vez que cambian las cifras
   n.title = `Así fue ${lib.nombreMes(t.mes).split(" ")[0].toLowerCase()}`;
   n.body = texto;
-  n.openURL = "scriptable:///run?scriptName=Gastos-Resumen";
+  n.openURL = lib.enlacePanel({ ajuste: "resumen" });
   n.setTriggerDate(new Date(ahora.getFullYear(), ahora.getMonth() + 1, 1, 10, 0, 0));
   await n.schedule();
   io.guardarResumen({ mes: t.mes, texto }, "aviso-cierre");

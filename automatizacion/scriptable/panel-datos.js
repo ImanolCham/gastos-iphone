@@ -116,9 +116,20 @@ function anioDelPanel({ puntos, objetivo, mesActual }) {
   return { vistas: [vista("12 meses", null), ...anios.map((a) => vista(a, Number(a)))], dinero: lib.datosDinero(puntos, mesActual, null) };
 }
 
+const esFecha = (x) => typeof x === "number" && x > 36526 && x < 73051;
+const filaMeses = (valores) => valores.findIndex((x) => x.slice(1).filter(esFecha).length > 1);
+
+// Dónde está un bote en un mes: { fila, columna, celda }, o null.
+function casillaBote(valores, nombre, mes) {
+  const f = filaMeses(valores);
+  if (f < 0) return null;
+  const fila = valores.findIndex((x, i) => i > f && String(x[0]).trim() === nombre);
+  const columna = valores[f].findIndex((d, c) => c && esFecha(d) && lib.mesDeSerial(d) === mes);
+  return fila < 0 || columna < 0 ? null : { fila, columna, celda: `${lib.letraColumna(columna + 1)}${fila + 1}` };
+}
+
 function leerBotes(valores, mesActual) {
-  const esFecha = (x) => typeof x === "number" && x > 36526 && x < 73051;
-  const f = valores.findIndex((x) => x.slice(1).filter(esFecha).length > 1);
+  const f = filaMeses(valores);
   if (f < 0) return [];
   const hasta = `${Number(mesActual.slice(0, 4)) + 1}-12`;
   return valores.slice(f + 1).filter((x) => /^BOTE/.test(lib.normalizarEtiqueta(x[0]))).map((x) => {
@@ -128,16 +139,16 @@ function leerBotes(valores, mesActual) {
   }).filter((b) => b.puntos.length > 1);
 }
 
-function montar({ ahora, modo = "persona1", otros = [], t, eleccion = null, historico, movs = [], botes = [], cartera = null, personas = 1, avisos = {}, leyendo = false, formas = {}, apuntar = null, esperan = 0, hecho = null, alDia = false }) {
+function montar({ ahora, modo = "persona1", otros = [], t, eleccion = null, historico, movs = [], botes = [], cartera = null, personas = 1, avisos = {}, leyendo = false, formas = {}, apuntar = null, esperan = 0, hecho = null, alDia = false, ajustes = null }) {
   const puntos = lib.unirHistorico(historico);
   const mesActual = lib.mesDe(ahora);
   const objetivo = t.objetivo;
   const hora = (iso) => lib.horaDatos(iso, ahora);
   const datosAnio = anioDelPanel({ puntos, objetivo, mesActual });
-  return { version: 1, modo, otros, leyendo, avisos, formas, apuntar, esperan, hecho, alDia,
+  return { version: 1, modo, otros, leyendo, avisos, formas, apuntar, esperan, hecho, alDia, ajustes,
     mes: { hora: hora(t.generado), meses: mesesDelPanel({ t, eleccion, puntos, movs, ahora, personas, objetivo }) },
     anio: datosAnio.vistas[0].meses.some((m) => m.hay) ? Object.assign({ hora: hora(historico.generado) }, datosAnio) : null,
     botes: botes.length ? { hora: hora(t.generado), botes } : null,
-    inversiones: cartera && cartera.inversiones.length ? Object.assign({ hora: hora(cartera.generado) }, cartera) : null };
+    inversiones: cartera && (cartera.inversiones.length || cartera.generado) ? Object.assign({ hora: hora(cartera.generado) }, cartera) : null };
 }
-module.exports = { losRevisables, movimientos, leerBotes, montar };
+module.exports = { losRevisables, movimientos, leerBotes, casillaBote, montar };

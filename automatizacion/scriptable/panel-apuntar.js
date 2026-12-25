@@ -24,18 +24,18 @@ function formaDe(p, { reglas, repartos, viajes }) {
 }
 
 async function formas(revisables) {
-  const [reglas, repartos] = await Promise.all([io.leerReglas(), io.leerRepartos()].map((x) => x.catch(() => ({}))));
+  const [reglas, repartos] = await Promise.all([io.leerReglas(false), io.leerRepartos(false)].map((x) => x.catch(() => ({}))));
   const { viajes } = perfilMod.config();
   return Object.fromEntries([...revisables].map(([id, p]) => [id, formaDe(p, { reglas, repartos, viajes })]));
 }
 
-// Lo que hay para elegir. habitual: cómo se reparte más a menudo cada categoría.
+// Lo que hay para elegir. habitual: cómo se reparte más a menudo cada categoría. sitios: donde más apunta, con lo que suele ser.
 async function opciones() {
   const { otro } = perfilMod.perfil();
-  const { rapidas = [] } = (await io.leerResumen("rapidas").catch(() => null)) || {};
+  const { rapidas = [], sitios = [] } = (await io.leerResumen("rapidas", false).catch(() => null)) || {};
   const habitual = {};
   for (const r of rapidas) if (!habitual[r.categoria] && lib.repartoVale(r, otro)) habitual[r.categoria] = opcionDe(r);
-  return { categorias: lib.CATEGORIAS_MENU, casa: lib.CATEGORIAS_CASA, ingreso: lib.INGRESO_EXTRA, otro, habitual, viajes: perfilMod.config().viajes || {}, partidas: lib.PARTIDAS_VIAJE,
+  return { categorias: lib.CATEGORIAS_MENU, casa: lib.CATEGORIAS_CASA, ingreso: lib.INGRESO_EXTRA, otro, habitual, sitios: sitios.filter((s) => lib.repartoVale(s, otro) && lib.CATEGORIAS_MENU.includes(s.categoria)).map((s) => ({ comercio: s.comercio, categoria: s.categoria, importe: s.importe, forma: opcionDe(s) })), viajes: perfilMod.config().viajes || {}, partidas: lib.PARTIDAS_VIAJE,
     monedas: lib.MONEDAS, maximoMeses: lib.MAXIMO_MESES };
 }
 
@@ -104,4 +104,10 @@ async function guardar(pedido, p, ahora) {
   return `${lib.textoConfirmacion(pago, otro)}${enMeses}${limite ? `. ${limite}` : ""}`;
 }
 
-module.exports = { guardar, formas, opciones };
+// Varios de una vez. ps: los gastos tal como están ahora.
+async function eliminarVarios(ps, ahora) {
+  for (const p of ps) ui.corregir(lib.eliminar(ui.limpiar(p)), ahora);
+  return ps.length === 1 ? `${ui.tituloGasto(ps[0])} · eliminado` : `${ps.length} gastos eliminados`;
+}
+
+module.exports = { eliminarVarios, guardar, preparar, opcionDe, formas, opciones };

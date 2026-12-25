@@ -212,7 +212,7 @@ async function pedir(metodo, ruta, cuerpo, base = baseLibro()) {
   r.timeoutInterval = 25;
   r.headers = { Authorization: `Bearer ${await tokenAcceso()}`, "Content-Type": "application/json" };
   if (cuerpo !== undefined) r.body = JSON.stringify(cuerpo);
-  if (metodo !== "GET" && Date.now() > limite) throw new Error("El envío se ha quedado a medias");
+  if (metodo !== "GET" && Date.now() > limite) throw Object.assign(new Error("El envío se ha quedado a medias"), { codigo: "tiempo" });
   const texto = await cargar(r);
   const estado = r.response ? r.response.statusCode : 0;
   let json = null;
@@ -452,6 +452,13 @@ async function leerNombre(nombre) {
   return r.values[0][0];
 }
 
+// Dónde está cada nombre del Excel: { LimiteOcio: { hoja, celda } }, o null si no es una casilla suelta. Los que no están no salen.
+async function leerSitios() {
+  const r = await llamar("GET", "/names?$select=name,value");
+  if (!Array.isArray(r.value) || r["@odata.nextLink"]) throw new Error("La lista de nombres ha llegado incompleta");
+  return Object.fromEntries(r.value.map((n) => [n.name, importModule("gastos-lib").sitioDeNombre(n.value)]));
+}
+
 // El límite tal como está escrito en su celda: un número o una fórmula.
 async function leerFormulaNombre(nombre) {
   return (await llamar("GET", `/names('${encodeURIComponent(nombre)}')/range?$select=formulas`)).formulas[0][0];
@@ -578,5 +585,5 @@ module.exports = { leerCuerpo, crearHoja, borrarHoja, escribirRango, vaciarRango
   leerFormulaNombre, escribirNombre, carpetaCopias, leerCopias, pedirCopia, falloCopia, borrarCopia, CARPETA_COPIAS,
   SinSesion, haySesion, iniciarSesion, libroDeEnlace, crearEnlace, buscarLibros, cuenta, fijarLibro, copiarConexion, restaurarConexion,
   leerPersonas, leerNombresHojas, leerTabla, leerFila, leerIds, escribirIds, vaciarFila, rellenarFila, copiarFormulas, anadirFilas, leerHoja,
-  leerNombre, leerFormulas, escribirFormulas, leerColumnaTabla, escribirHasta,
+  leerNombre, leerSitios, leerFormulas, escribirFormulas, leerColumnaTabla, escribirHasta,
   pausa, ponerPausa, saltarPausa, mirarLibro, baseLibro, modificado };

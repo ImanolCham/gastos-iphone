@@ -8,6 +8,8 @@ const inv = importModule("gastos-fondos");
 const graph = importModule("gastos-graph");
 const bolsa = importModule("gastos-bolsa");
 const cartera = importModule("gastos-cartera");
+const reglas = importModule("panel-invertir");
+const { leerCantidad, leerPartes } = reglas;
 const perfilMod = importModule("gastos-perfil");
 
 const euros = (n) => lib.formatoImporte(lib.redondear(n), "EUR");
@@ -40,19 +42,6 @@ async function pedir(titulo, mensaje, campos) {
   return campos.map((_, i) => String(a.textFieldValue(i) || "").trim());
 }
 
-// Un número mayor que 0 (o 0, si se admite); null si está en blanco.
-function leerCantidad(texto, cero = false) {
-  if (!texto) return null;
-  const n = lib.parseNumero(texto);
-  if (n < 0 || (n === 0 && !cero)) throw new Error("Tiene que ser más de 0.");
-  return n;
-}
-
-// Las participaciones llevan tres decimales a menudo: «1,234» es 1,234 y no mil doscientas.
-function leerPartes(texto, cero = false) {
-  return leerCantidad(/^\d+[.,]\d+$/.test(texto) ? `${texto.replace(",", ".")}0000`.replace(".", ",") : texto, cero);
-}
-
 async function elegir(titulo, inversiones) {
   if (inversiones.length === 1) return inversiones[0];
   const i = await preguntar(titulo, "¿Cuál?", inversiones.map((x) => x.nombre));
@@ -78,37 +67,15 @@ async function pedirMovimiento(titulo, mensaje, { conPartes = true, dia = hoy(),
   }
 }
 
-async function serieDe(x, dia) {
-  if (!x.simbolo) return null;
-  return (await bolsa.series([x.simbolo], inv.rangoDesde(dia, hoy())))[x.simbolo];
-}
-
-function explicar(m) {
-  if (m.exacto === inv.EXACTO) return `${euros(m.euros)} · ${partes(m.unidades)} participaciones`;
-  const precio = `a ${euros(m.precio)}${m.diaPrecio ? `, el precio del ${inv.diaCorto(m.diaPrecio)}` : ""}`;
-  const provisional = m.exacto.endsWith(inv.PENDIENTE) ? " Aún no ha salido el precio de ese día: se corregirá solo." : "";
-  return (m.exacto.startsWith(inv.ESTIMADO.unidades) ? `${euros(m.euros)} ≈ ${partes(m.unidades)} participaciones` : `${partes(m.unidades)} participaciones ≈ ${euros(m.euros)}`) +
-    ` ${precio}.${provisional}`;
-}
-
 async function mover(estado, vender) {
   const titulo = vender ? "He vendido" : "He aportado";
   const x = await elegir(titulo, estado.inversiones);
   if (!x) return;
   const p = await pedirMovimiento(`${titulo} · ${x.nombre}`, x.isin ? "Pon los euros, las participaciones o las dos cosas. Lo que dejes en blanco lo calculo con el precio de ese día." : "¿Cuántos euros?", { conPartes: !!x.isin });
   if (!p) return;
-  const signo = vender ? -1 : 1;
-  let m = { euros: p.euros, unidades: 0, exacto: inv.EXACTO };
-  if (x.isin) {
-    m = inv.completarMovimiento(p, await serieDe(x, p.dia), x.precio);
-    if (!m) return decir("No sé el precio", "Ahora mismo no puedo ver el precio. Pon los euros y las participaciones, o prueba más tarde.");
-    const tiene = inv.calcular(estado, hoy()).inversiones.find((i) => i.nombre === x.nombre).unidades;
-    if (vender && m.unidades > tiene + 0.001) return decir("No puede ser", `Según el Excel tienes ${partes(tiene)} participaciones y esto son ${partes(m.unidades)}. Si no cuadra, usa «Corregir».`);
-  } else if (vender && p.euros > (x.precio || 0)) return decir("No puede ser", `Según el Excel vale ${euros(x.precio || 0)}. Si no cuadra, usa «Corregir».`);
-  if ((await preguntar(`${titulo} · ${x.nombre}`, `${x.isin ? explicar(m) : euros(m.euros)}\n\nDía: ${inv.diaLargo(p.dia)}`, ["Apuntar"])) !== 0) return;
-  const datos = await cartera.apuntar(estado, { dia: p.dia, que: vender ? inv.VENTA : inv.APORTACION, nombre: x.nombre, euros: signo * m.euros, unidades: signo * m.unidades, exacto: m.exacto },
-    x.isin ? {} : { valor: lib.redondear((x.precio || 0) + signo * m.euros) });
-  await apuntado(datos, x.nombre);
+  const plan = await reglas.preparar(estado, { ...p, que: vender ? "vender" : "aportar", nombre: x.nombre }, hoy());
+  if ((await preguntar(`${titulo} · ${x.nombre}`, `${plan.detalle}\n\nDía: ${inv.diaLargo(p.dia)}`, ["Apuntar"])) !== 0) return;
+  await apuntado(await reglas.ejecutar(estado, plan), x.nombre);
 }
 
 async function apuntado(datos, nombre, titulo = "Apuntado") {
@@ -189,31 +156,12 @@ async function nueva(estado) {
   const { nombre, donde } = n;
   const cual = await preguntar(nombre, "¿La acabas de comprar o ya la tenías?", ["Ya la tenía", "La acabo de comprar"]);
   if (cual === -1) return;
-  const dia = hoy();
-  const ultimo = f.serie && f.serie.puntos[f.serie.puntos.length - 1];
-  let m;
-  let valor = null;
-  if (cual === 1) {
-    const p = await pedirMovimiento(nombre, f.isin ? "Pon los euros, las participaciones (si es una acción, cuántas acciones) o las dos cosas." : "¿Cuántos euros?", { conPartes: !!f.isin });
-    if (!p) return;
-    m = f.isin ? inv.completarMovimiento(p, f.isin && p.dia < f.serie.puntos[0].dia ? await serieDe(f, p.dia) : f.serie, ultimo.precio) : { euros: p.euros, unidades: 0, exacto: inv.EXACTO };
-    Object.assign(m, { que: inv.APORTACION, dia: p.dia });
-    valor = m.euros;
-  } else {
-    const p = await pedirLoQueHay(nombre, !!f.isin);
-    if (!p) return;
-    // Con las dos cosas mandan las participaciones: los euros cambian cada día.
-    const unidades = !f.isin ? 0 : p.unidades === null ? Math.round((p.euros / ultimo.precio) * 1e6) / 1e6 : p.unidades;
-    valor = f.isin ? unidades * ultimo.precio : p.euros;
-    m = { que: inv.INICIAL, dia, unidades, euros: lib.redondear(p.puesto === null ? valor : p.puesto), exacto: f.isin && p.unidades === null ? inv.ESTIMADO.unidades : inv.EXACTO };
-  }
-  const inversion = { nombre, fondo: f.nombre || "", isin: f.isin, donde, simbolo: f.simbolo, precio: ultimo ? ultimo.precio : valor, dia: ultimo ? ultimo.dia : dia };
-  // Una sin ISIN comprada en el último mes empieza en 0; si ya se tenía, en lo que vale hoy.
-  inversion.inicio = f.isin || m.que === inv.INICIAL || m.dia < inv.inicioUltimoMes(dia) ? inversion.precio : 0;
-  const texto = m.que === inv.INICIAL ? `Vale hoy: ${euros(valor)}${f.isin ? ` (${partes(m.unidades)} participaciones)` : ""}\nHas puesto: ${euros(m.euros)}` : f.isin ? explicar(m) : euros(m.euros);
-  if ((await preguntar(nombre, texto, ["Apuntar"])) !== 0) return;
-  delete m.precio;
-  await apuntado(await cartera.apuntar(estado, Object.assign(m, { nombre }), { inversion }), nombre);
+  const p = cual === 1 ? await pedirMovimiento(nombre, f.isin ? "Pon los euros, las participaciones (si es una acción, cuántas acciones) o las dos cosas." : "¿Cuántos euros?", { conPartes: !!f.isin })
+    : await pedirLoQueHay(nombre, !!f.isin);
+  if (!p) return;
+  const plan = await reglas.preparar(estado, { puesto: null, ...p, que: "nueva", tenia: cual === 0, nombre, donde, isin: f.isin, simbolo: f.simbolo, fondo: f.nombre }, hoy(), f.serie);
+  if ((await preguntar(nombre, plan.detalle, ["Apuntar"])) !== 0) return;
+  await apuntado(await reglas.ejecutar(estado, plan), nombre);
 }
 
 async function corregir(estado) {
@@ -225,17 +173,14 @@ async function corregir(estado) {
     textos = await pedir(x.nombre, x.isin ? "Pon las participaciones que ves en tu plataforma y lo que has puesto en total." : "Pon lo que vale hoy y lo que has puesto en total.",
       [[x.isin ? "Participaciones" : "Vale hoy (€)", textos[0], "decimal"], ["Has puesto en total (€)", textos[1], "decimal"]]);
     if (!textos) return;
+    let plan;
     try {
-      const tiene = x.isin ? leerPartes(textos[0], true) : leerCantidad(textos[0], true);
-      const puesto = leerCantidad(textos[1], true);
-      if (tiene === null || puesto === null) throw new Error("No dejes ninguno en blanco.");
-      const m = { dia: hoy(), que: inv.CORRECCION, nombre: x.nombre, euros: lib.redondear(puesto - x.puesto), unidades: x.isin ? Math.round((tiene - x.unidades) * 1e6) / 1e6 : 0, exacto: inv.EXACTO };
-      const datos = m.euros || m.unidades ? await cartera.apuntar(estado, m, x.isin ? {} : { valor: tiene }) : await cartera.ponerValor(estado, x, tiene);
-      return await apuntado(datos, x.nombre);
+      plan = await reglas.preparar(estado, { que: "corregir", nombre: x.nombre, euros: x.isin ? null : leerCantidad(textos[0], true), unidades: x.isin ? leerPartes(textos[0], true) : null, puesto: leerCantidad(textos[1], true) }, hoy());
     } catch (e) {
-      if (e.estado || e.codigo) throw e;
       await ui.avisarError(e.message);
+      continue;
     }
+    return apuntado((await reglas.ejecutar(estado, plan)) || (await cartera.actualizar({ estado })), x.nombre);
   }
 }
 
@@ -253,45 +198,25 @@ const enTexto = (n) => String(n).replace(".", ",");
 
 async function editar(estado, x, m) {
   const [estimadas, estimados] = [m.exacto.startsWith(inv.ESTIMADO.unidades), m.exacto.startsWith(inv.ESTIMADO.euros)];
-  const extra = {};
-  let cambios;
+  let p;
+  let antes;
   if (m.que === inv.INICIAL) {
     const vale = lib.redondear(x.isin ? m.unidades * (x.precio || 0) : x.precio || 0);
     // Lo puesto igual a lo que vale es que no se sabía: en blanco, sigue igual.
-    const antes = [enTexto(vale), x.isin && !estimadas ? enTexto(m.unidades) : "", estimadas && Math.abs(m.euros - vale) < 0.01 ? "" : enTexto(m.euros)];
-    const p = await pedirLoQueHay(x.nombre, !!x.isin, { escrito: x.isin ? antes : [antes[0], antes[2]], mensaje: x.isin
+    antes = [enTexto(vale), x.isin && !estimadas ? enTexto(m.unidades) : "", estimadas && Math.abs(m.euros - vale) < 0.01 ? "" : enTexto(m.euros)];
+    p = await pedirLoQueHay(x.nombre, !!x.isin, { escrito: x.isin ? antes : [antes[0], antes[2]], mensaje: x.isin
       ? "Cambia lo que esté mal. Si pones las participaciones, mandan sobre los euros." : "Cambia lo que esté mal: lo que vale hoy en total y lo que habías puesto." });
-    if (!p) return;
-    const igual = p.unidades === null && p.euros === vale;
-    const unidades = !x.isin ? 0 : p.unidades !== null ? p.unidades : igual ? m.unidades : x.precio ? Math.round((p.euros / x.precio) * 1e6) / 1e6 : null;
-    if (unidades === null) return decir("No sé el precio", "Ahora mismo no puedo ver el precio. Pon las participaciones, o prueba más tarde.");
-    const valor = x.isin ? lib.redondear(unidades * (x.precio || 0)) : p.euros;
-    cambios = { dia: m.dia, unidades, euros: p.puesto !== null ? p.puesto : igual ? m.euros : valor, exacto: x.isin && p.unidades === null ? inv.ESTIMADO.unidades : inv.EXACTO };
-    if (!x.isin && valor !== x.precio) {
-      extra.valor = valor;
-      // Si se dio de alta en el último mes, el error no es algo ganado ni perdido.
-      if (m.dia >= inv.inicioUltimoMes(hoy())) extra.inicio = lib.redondear((x.inicio || 0) + valor - (x.precio || 0));
-    }
   } else {
-    const signo = m.que === inv.VENTA ? -1 : 1;
-    const [e, u] = [Math.abs(m.euros), Math.abs(m.unidades)];
-    const p = await pedirMovimiento(`${m.que} · ${x.nombre}`, x.isin ? "Cambia lo que esté mal. Lo que dejes en blanco lo calculo con el precio de ese día." : "Cambia lo que esté mal.",
-      { conPartes: !!x.isin, dia: m.dia, escrito: [estimados ? "" : enTexto(e), x.isin && !estimadas ? enTexto(u) : ""] });
-    if (!p) return;
-    let r = { euros: p.euros, unidades: 0, exacto: inv.EXACTO };
-    if (x.isin) {
-      const igual = p.dia === m.dia && (estimadas ? p.unidades === null && p.euros === e : estimados && p.euros === null && p.unidades === u);
-      r = igual ? { euros: e, unidades: u, exacto: m.exacto } : inv.completarMovimiento(p, await serieDe(x, p.dia), x.precio);
-      if (!r) return decir("No sé el precio", "Ahora mismo no puedo ver el precio. Pon los euros y las participaciones, o prueba más tarde.");
-    } else if (p.euros !== e) extra.valor = lib.redondear((x.precio || 0) + signo * (p.euros - e));
-    cambios = { dia: p.dia, euros: signo * r.euros, unidades: signo * r.unidades, exacto: r.exacto };
+    antes = [estimados ? "" : enTexto(Math.abs(m.euros)), x.isin && !estimadas ? enTexto(Math.abs(m.unidades)) : ""];
+    p = await pedirMovimiento(`${m.que} · ${x.nombre}`, x.isin ? "Cambia lo que esté mal. Lo que dejes en blanco lo calculo con el precio de ese día." : "Cambia lo que esté mal.",
+      { conPartes: !!x.isin, dia: m.dia, escrito: antes });
   }
-  const tiene = x.isin ? inv.calcular(estado, hoy()).inversiones.find((i) => i.nombre === x.nombre).unidades - m.unidades + cambios.unidades : extra.valor || 0;
-  if (tiene < -0.001) return decir("No puede ser", "Con ese cambio habrías vendido más de lo que tienes.");
-  if (["dia", "euros", "unidades", "exacto"].every((k) => cambios[k] === m[k]) && extra.valor === undefined) return;
-  const queda = `${euros(cambios.euros)}${x.isin ? ` · ${partes(cambios.unidades)} participaciones` : ""}`;
-  if ((await preguntar(`${m.que} · ${x.nombre}`, `Queda así:\n${queda}\n${inv.diaLargo(cambios.dia)}${m.que === inv.INICIAL ? "\n\nLos euros son lo que habías puesto." : ""}`, ["Guardar"])) !== 0) return;
-  await apuntado(await cartera.editar(m.id, cambios, extra), x.nombre, "Guardado");
+  if (!p) return;
+  const sinTocar = p.euros === leerCantidad(antes[0], true) && p.unidades === leerPartes(antes[1], true);
+  const plan = await reglas.preparar(estado, { puesto: null, ...p, que: "editar", movimiento: m.id, sinTocar }, hoy());
+  if (plan.tipo === "nada") return;
+  if ((await preguntar(`${m.que} · ${x.nombre}`, `Queda así:\n${plan.detalle}${m.que === inv.INICIAL ? "\n\nLos euros son lo que habías puesto." : ""}`, ["Guardar"])) !== 0) return;
+  await apuntado(await reglas.ejecutar(estado, plan), x.nombre, "Guardado");
 }
 
 async function renombrar(estado, x) {
@@ -367,7 +292,12 @@ async function main() {
     }
     const accion = await menu(estado);
     if (!accion) return;
-    await accion();
+    try {
+      await accion();
+    } catch (e) {
+      if (!e.noVale) throw e;
+      await decir(e.titulo, e.message);
+    }
   }
 }
 

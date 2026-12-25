@@ -8,11 +8,22 @@ function asegurarCarpetas() {
   for (const carpeta of [RAIZ, PENDIENTES]) if (!fm.fileExists(carpeta)) fm.createDirectory(carpeta, true);
 }
 
-async function leerJSON(ruta, porDefecto) {
+// El panel está abierto un rato y mira muchas veces los mismos archivos: recuerda lo ya leído, { ruta: texto }. Los demás scripts leen siempre.
+// Siempre se mira qué archivos hay; lo que se guarda desde aquí se recuerda ya cambiado, y se dan copias porque quien las pide las cambia.
+// deVerdad: se abre el archivo aunque se recuerde, por si lo ha cambiado otro script. Obligado antes de enviar o de guardar encima.
+let recuerdo = null;
+const ABIERTOS_SEGUIDOS = 20;
+const recordarLeido = () => { recuerdo = new Map(); };
+
+async function leerJSON(ruta, porDefecto, deVerdad = true) {
   if (!fm.fileExists(ruta)) return porDefecto;
+  if (!deVerdad && recuerdo && recuerdo.has(ruta)) return JSON.parse(recuerdo.get(ruta));
   if (!fm.isFileDownloaded(ruta)) await fm.downloadFileFromiCloud(ruta);
   try {
-    return JSON.parse(fm.readString(ruta));
+    const texto = fm.readString(ruta);
+    const objeto = JSON.parse(texto);
+    if (recuerdo && (!deVerdad || recuerdo.has(ruta))) recuerdo.set(ruta, texto);
+    return objeto;
   } catch (e) {
     return porDefecto;
   }
@@ -20,11 +31,13 @@ async function leerJSON(ruta, porDefecto) {
 
 function escribirJSON(ruta, objeto) {
   asegurarCarpetas();
-  fm.writeString(ruta, JSON.stringify(objeto, null, 2));
+  const texto = JSON.stringify(objeto, null, 2);
+  fm.writeString(ruta, texto);
+  if (recuerdo && recuerdo.has(ruta)) recuerdo.set(ruta, texto);
 }
 
-async function leerReglas() {
-  return (await leerJSON(fm.joinPath(RAIZ, "reglas.json"), { reglas: {} })).reglas || {};
+async function leerReglas(deVerdad = true) {
+  return (await leerJSON(fm.joinPath(RAIZ, "reglas.json"), { reglas: {} }, deVerdad)).reglas || {};
 }
 
 function guardarReglas(reglas) {
@@ -32,25 +45,52 @@ function guardarReglas(reglas) {
 }
 
 // Cómo se repartió la última vez en cada comercio.
-async function leerRepartos() {
-  return (await leerJSON(fm.joinPath(RAIZ, "repartos.json"), {})).repartos || {};
+async function leerRepartos(deVerdad = true) {
+  return (await leerJSON(fm.joinPath(RAIZ, "repartos.json"), {}, deVerdad)).repartos || {};
 }
 
 function guardarRepartos(repartos) {
   escribirJSON(fm.joinPath(RAIZ, "repartos.json"), { version: 1, repartos });
 }
 
+// Lo último que enseñó el panel, para que salga al abrirlo mientras se lee lo demás. Al apuntar algo, desde donde sea, deja de valer.
+const PANTALLA = fm.joinPath(RAIZ, "panel-pantalla.json");
+function olvidarPantalla() {
+  if (fm.fileExists(PANTALLA)) fm.remove(PANTALLA);
+}
+// firma: lo que tiene que ser igual para que valga. null si no hay, no vale o habría que bajarla.
+function leerPantalla(firma) {
+  try {
+    if (!fm.fileExists(PANTALLA) || !fm.isFileDownloaded(PANTALLA)) return null;
+    const p = JSON.parse(fm.readString(PANTALLA));
+    return JSON.stringify(p.firma) === JSON.stringify(firma) ? p.personas : null;
+  } catch (e) {
+    return null;
+  }
+}
+const guardarPantalla = (firma, personas) => fm.writeString(PANTALLA, JSON.stringify({ firma, personas }));
+
+// Cambia al llegar un pago nuevo, también de otro script.
+function marcaPagos() {
+  const nombres = fm.fileExists(PENDIENTES) ? fm.listContents(PENDIENTES) : [];
+  return `${nombres.length} ${nombres.reduce((a, b) => (b > a ? b : a), "")}`;
+}
+
 function guardarPago(pago, provisional) {
+  olvidarPantalla(); // antes: si se corta aquí, que no quede una sin este pago
   escribirJSON(fm.joinPath(PENDIENTES, `${pago.id}${provisional ? ".raw.json" : ".json"}`), pago);
 }
 
 // Los pagos guardados. prefijo: solo los de ese mes. menos: ids que ya se sabe que no hacen falta, para no abrir sus archivos.
-async function leerPendientes(prefijo, menos = new Set()) {
+async function leerPendientes(prefijo, menos = new Set(), deVerdad = false) {
   if (!fm.fileExists(PENDIENTES)) return [];
   const pagos = [];
+  let abiertos = 0;
   for (const nombre of fm.listContents(PENDIENTES)) {
     if (!nombre.endsWith(".json") || (prefijo && !nombre.startsWith(prefijo)) || menos.has(nombre.split(".")[0])) continue;
-    const pago = await leerJSON(fm.joinPath(PENDIENTES, nombre), null);
+    // Al abrir el panel, que leer muchos seguidos no impida que la página salga.
+    if (!deVerdad && recuerdo && !recuerdo.has(fm.joinPath(PENDIENTES, nombre)) && ++abiertos % ABIERTOS_SEGUIDOS === 0) await new Promise((r) => Timer.schedule(0, false, r));
+    const pago = await leerJSON(fm.joinPath(PENDIENTES, nombre), null, deVerdad);
     if (pago && pago.otra_incluida === undefined) { // guardado cuando este campo llevaba el nombre de la persona
       const viejo = Object.keys(pago).find((k) => k.endsWith("_incluida"));
       if (viejo) pago.otra_incluida = pago[viejo];
@@ -60,11 +100,12 @@ async function leerPendientes(prefijo, menos = new Set()) {
   return pagos;
 }
 
-async function leerResumen(nombre = "resumen") {
-  return leerJSON(fm.joinPath(RAIZ, `${nombre}.json`), null);
+async function leerResumen(nombre = "resumen", deVerdad = true) {
+  return leerJSON(fm.joinPath(RAIZ, `${nombre}.json`), null, deVerdad);
 }
 
 function guardarResumen(resumen, nombre = "resumen") {
+  if (nombre === "panel-cola") olvidarPantalla(); // inversiones y botes pedidos desde el panel
   escribirJSON(fm.joinPath(RAIZ, `${nombre}.json`), resumen);
 }
 
@@ -139,5 +180,5 @@ function archivar(enviados, ahora, dias) {
   }
 }
 
-module.exports = { asegurarCarpetas, leerReglas, guardarReglas, leerRepartos, guardarRepartos, guardarPago, leerPendientes, leerResumen,
+module.exports = { marcaPagos, leerPantalla, guardarPantalla, recordarLeido, asegurarCarpetas, leerReglas, guardarReglas, leerRepartos, guardarRepartos, guardarPago, leerPendientes, leerResumen,
   guardarResumen, leerEnviados, guardarEnviados, archivar, tomarCerrojo, tengoCerrojo, soltarCerrojo };

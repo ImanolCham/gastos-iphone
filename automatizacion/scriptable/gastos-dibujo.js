@@ -3,6 +3,7 @@ const lib = importModule("gastos-lib");
 const io = importModule("gastos-io");
 const envio = importModule("gastos-envio");
 const perfilMod = importModule("gastos-perfil");
+const { limpiar } = importModule("gastos-limpieza");
 
 const TINTA = Color.dynamic(new Color("#18201C"), new Color("#E3E8E5"));
 const TENUE = Color.dynamic(new Color("#59635E"), new Color("#97A29C"));
@@ -92,7 +93,7 @@ function tamano() {
 }
 
 // Abre el panel en esa pestaña, con la persona que enseña el widget (modo; null: la propia).
-const urlPanel = (pestana, modo) => `scriptable:///run?scriptName=Gastos-Panel&en=${encodeURIComponent(JSON.stringify(modo ? { pestana, modo } : { pestana }))}`;
+const urlPanel = (pestana, modo) => lib.enlacePanel(modo ? { pestana, modo } : { pestana });
 
 // El widget vacío y su tamaño por dentro. url: lo que se abre al tocarlo.
 function marco(url) {
@@ -167,6 +168,7 @@ const soloToque = () => !!args.widgetAction;
 async function mostrar(w) {
   if (config.runsInWidget) Script.setWidget(w);
   else await w.presentLarge();
+  limpiar();
 }
 
 function lienzo(ancho, alto) {
@@ -200,4 +202,4 @@ function imagen(pila, dc, ancho, alto) {
   }
 }
 
-module.exports = { TINTA, TENUE, FONDO, GRIS, VERDE, ROJO, AZUL, texto, pastilla, botonActualizar, leerExcel, hayVersionNueva, TIEMPO_RED_MS, TIEMPO_EN_APP_MS, tamano, urlPanel, marco, trazo, discontinua, etiqueta, prepararGrafica, soloToque, mostrar, lienzo, imagen, leyenda };
+module.exports = { COLOR_PASTILLA, TINTA, TENUE, FONDO, GRIS, VERDE, ROJO, AZUL, texto, pastilla, botonActualizar, leerExcel, hayVersionNueva, TIEMPO_RED_MS, TIEMPO_EN_APP_MS, tamano, urlPanel, marco, trazo, discontinua, etiqueta, prepararGrafica, soloToque, mostrar, lienzo, imagen, leyenda };

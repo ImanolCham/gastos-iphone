@@ -1,6 +1,9 @@
 // panel-pagina.js — la página del panel: estilo, gráficas y toques. pagina() viaja como texto dentro del HTML.
 const lib = typeof importModule === "function" ? importModule("gastos-lib") : require("./gastos-lib.js");
 const F = typeof importModule === "function" ? importModule("panel-formulario") : require("./panel-formulario.js");
+const FI = typeof importModule === "function" ? importModule("panel-formulario-inv") : require("./panel-formulario-inv.js");
+const FB = typeof importModule === "function" ? importModule("panel-formulario-bote") : require("./panel-formulario-bote.js");
+const FA = typeof importModule === "function" ? importModule("panel-formulario-ajustes") : require("./panel-formulario-ajustes.js");
 
 const ESTILO = `
 :root{--fondo:#F1F4F2;--hoja:#fff;--tinta:#18201C;--tenue:#59635E;--linea:#DCE2DF;--pista:#E6EBE8;--verde:#3FA56B;--rojo:#C8402F;--azul:#3B82D0;--accion:#2F72BC;--apagado:#C3CCC7;--gris:#7D8882;--bien:#1E7A45;--mal:#B5341F;--aviso:rgba(208,138,30,.2);--mancha:59,130,208;color-scheme:light dark}
@@ -19,13 +22,13 @@ h2{font-size:13px;letter-spacing:.02em;margin:0 0 10px;text-transform:uppercase}
 .fila{display:flex;align-items:baseline;gap:8px;width:100%}.fila>:first-child{flex:1;min-width:0}.fila b,.fila span{font-variant-numeric:tabular-nums}
 .barra{display:block;width:100%;padding:8px 0;min-height:44px}.pista{height:8px;border-radius:4px;background:var(--pista);margin-top:6px;overflow:hidden}.pista i{display:block;height:100%;border-radius:4px}
 .tope{min-width:58px;text-align:right}.pct{min-width:50px;text-align:right}.flecha{font-size:0;width:12px;align-self:center;display:flex;justify-content:center;color:var(--tenue)}.flecha:not(:empty)::before{content:"";width:7px;height:7px;border:solid;border-width:0 1.8px 1.8px 0;transform:translateY(-2px) rotate(45deg)}[aria-expanded=true] .flecha::before{transform:translateY(2px) rotate(-135deg)}h3.eldia{font-size:14px;color:var(--tinta);margin:14px 0 2px}
-.lista{margin:0 0 6px;border-left:2px solid var(--linea);padding-left:10px}.mov{display:flex;align-items:center;gap:8px;min-height:44px;border-bottom:1px solid var(--linea);font-size:15px}.mov:last-child{border:0}
+.lista{margin:0 0 6px;border-left:2px solid var(--linea);padding-left:10px}.mov{display:flex;align-items:center;gap:8px;min-height:44px;border-bottom:1px solid var(--linea);font-size:15px}.mov:last-child{border:0}.mov:has(small){padding:5px 0}
 .mov>span:first-child{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mov b{font-weight:600;font-variant-numeric:tabular-nums}.mov .ir{color:var(--tenue)}
 .cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}.cal small{text-align:center;font-size:11px}.dia{height:48px;border-radius:8px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
 .dia i{font:400 10px/1.2 -apple-system,system-ui,sans-serif;opacity:.8}.dia.no{opacity:.4}.sel{outline:2px solid var(--tinta);outline-offset:-1px}
 .mapa{display:grid;grid-template-columns:auto repeat(12,minmax(0,1fr));gap:2px;align-items:center}.mapa small{font-size:11px;text-align:center}.mapa span{font-size:11.5px;white-space:nowrap;padding-right:4px}
 .celda{height:34px;border-radius:5px;text-align:center;font-size:9px;letter-spacing:-.02em;font-variant-numeric:tabular-nums;color:var(--tinta)}
-.partes{display:flex;gap:2px;margin:0 0 12px;padding:3px;border-radius:13px;background:var(--pista)}.partes a{flex:1;min-width:0;display:flex;align-items:center;justify-content:center;min-height:38px;border-radius:10px;font-size:14px;color:var(--tenue);white-space:nowrap}.partes .si{background:var(--hoja);color:var(--tinta);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.14)}
+.partes{display:flex;gap:2px;margin:0 0 12px;padding:3px;border-radius:13px;background:var(--pista)}.partes a{flex:1;min-width:0;display:flex;align-items:center;justify-content:center;min-height:44px;border-radius:10px;font-size:14px;color:var(--tenue);white-space:nowrap}.partes .si{background:var(--hoja);color:var(--tinta);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.14)}
 .chips{display:flex;gap:6px;overflow-x:auto;margin:0 0 12px;padding:1px}.chips button,.chips a{display:flex;align-items:center;min-height:36px;padding:0 14px;border-radius:18px;background:var(--hoja);white-space:nowrap;font-size:14px}.chips .si{background:var(--tinta);color:var(--hoja)}.hoja .chips{margin:0 0 12px}#l-anio{min-height:42px}.hoja .chips button{background:var(--pista)}.hoja .chips .si{background:var(--tinta)}
 .lectura{min-height:22px;font-size:14px;margin:0 0 4px;font-variant-numeric:tabular-nums}.ley{display:flex;flex-wrap:wrap;gap:2px 14px;font-size:12px;color:var(--tenue);margin-top:6px}.ley i{display:inline-block;width:14px;height:3px;border-radius:2px;vertical-align:middle;margin-right:5px}
 svg{display:block;width:100%;height:auto;touch-action:pan-y;user-select:none;-webkit-user-select:none}svg text{font:10px -apple-system,system-ui,sans-serif;fill:var(--tenue)}
@@ -33,13 +36,14 @@ svg{display:block;width:100%;height:auto;touch-action:pan-y;user-select:none;-we
 nav{position:fixed;left:0;right:0;bottom:0;z-index:2;display:flex;background:var(--hoja);border-top:1px solid var(--linea);padding-bottom:max(0px,calc(env(safe-area-inset-bottom) - 10px))}nav button{flex:1;min-width:0;min-height:54px;padding-top:4px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11px;font-weight:500;color:var(--tenue)}nav svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}nav .si{color:var(--azul);font-weight:600}
 @media(max-width:350px){.celda{font-size:0}header:has(.paso) .hora span{font-size:0;gap:0;padding:0}}
 .esperando main>:not(.partes){opacity:.3;filter:blur(7px);pointer-events:none;user-select:none;-webkit-user-select:none}
+.gira{width:28px;height:28px;margin:0 auto 12px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;animation:gira 1s linear infinite}.elige.suave{background:var(--pista);color:var(--tinta)}
 .vacio{padding:26px 6px;text-align:center;color:var(--tenue)}
 `;
 
 // Se ejecuta dentro de la página: no puede usar nada de fuera, solo lo que recibe y las funciones de gastos-lib.
-function pagina(datos, estado, formulario, otras) {
-  const ABAJO = { mes: "Mes", anio: "Año", botes: "Botes", inversiones: "Inversiones" };
-  const ICONOS = { mes: "M4 6.5h16v13H4zM4 10.5h16M8 4v4M16 4v4", anio: "M5 20v-7M12 20V5M19 20v-10", botes: "M7 4h10M8 4v3c-2 1-3 2.5-3 4.5V18a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6.5c0-2-1-3.5-3-4.5V4M5 13h14", inversiones: "M4 17l5-5 4 3 7-8M15 7h5v5" };
+function pagina(datos, estado, otras, enCola, { formulario, inversiones, botes, ajustes }) {
+  const ABAJO = { mes: "Mes", anio: "Año", botes: "Botes", inversiones: "Inversiones", ajustes: "Ajustes" };
+  const ICONOS = { mes: "M4 6.5h16v13H4zM4 10.5h16M8 4v4M16 4v4", anio: "M5 20v-7M12 20V5M19 20v-10", botes: "M7 4h10M8 4v3c-2 1-3 2.5-3 4.5V18a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6.5c0-2-1-3.5-3-4.5V4M5 13h14", inversiones: "M4 17l5-5 4 3 7-8M15 7h5v5", ajustes: "M4 7.5h9M18 7.5h2M4 16.5h2M11 16.5h9M15.5 5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 0 0 0-5M8.5 14a2.5 2.5 0 1 0 0 5a2.5 2.5 0 0 0 0-5" };
   const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
   const SEMANA = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"];
   const de = (mes) => `${MESES[Number(mes.slice(5)) - 1]} ${mes.slice(0, 4)}`;
@@ -59,7 +63,8 @@ function pagina(datos, estado, formulario, otras) {
 
   // Lo último de cada persona, para enseñarla en cuanto se toca. Si aún no ha llegado, elegida es ya la tocada y datos sigue siendo lo de la anterior.
   const recordadas = {};
-  const recordar = (d) => { recordadas[d.modo] = Object.assign({}, d, { hecho: null, llego: Date.now() }); };
+  let losAjustes = null; // lo de Ajustes es lo mismo para todos: vale lo último que llega
+  const recordar = (d) => { losAjustes = d.ajustes; recordadas[d.modo] = Object.assign({}, d, { hecho: null, llego: Date.now() }); };
   [datos].concat(otras).forEach(recordar);
   const alDia = (modo) => !!recordadas[modo] && recordadas[modo].alDia && Date.now() - recordadas[modo].llego < 120000; // leída hace nada: no hay que pedirla
   let elegida = datos.modo;
@@ -111,14 +116,14 @@ function pagina(datos, estado, formulario, otras) {
   }
 
   // ---- Pestañas
-  // Tocar uno abre el formulario. Los que solo están en el Excel, hasta que se lee, van a Gastos-Revisar, que lo lee antes de preguntar.
+  // Tocar uno abre el formulario. Los que solo están en el Excel, cuando se ha leído alguna vez.
   function movimiento(m, conDia) {
     const enEuros = m.moneda === "EUR";
     const notas = [{ sin: "sin categoría", aparte: "del bote, no cuenta" }[m.tipo], { nuevo: "aún no en el Excel", cambio: "cambio sin enviar" }[m.espera], enEuros && m.tipo !== "sin" && m.total !== null && Math.abs(m.total - m.parte) > 0.01 && `de ${justo(m.total)}`].filter(Boolean).join(" · ");
     const cifra = m.total === null ? "¿importe?" : enEuros ? justo(m.tipo === "sin" ? m.total : m.parte) : `${formatoNumero(m.total, 2)} ${m.moneda}`;
     const dentro = h`<span>${conDia ? `${m.dia} · ` : ""}${m.comercio}${notas ? h`<small>${notas}</small>` : ""}</span><b>${m.tipo === "ingreso" ? "+" : ""}${cifra}</b>`;
     if (datos.formas[m.id]) return h`<button class="mov" data-ir="editar:${m.id}">${dentro}<span class="ir">›</span></button>`;
-    return m.editable ? h`<a class="mov" href="${abrir("Gastos-Revisar", `&id=${encodeURIComponent(m.id)}&acciones=1`)}">${dentro}<span class="ir">›</span></a>` : h`<div class="mov">${dentro}</div>`;
+    return h`<div class="mov">${dentro}</div>`;
   }
   const linea = (x) => h`<div class="mov"><span>${x.etiqueta}</span><b>${justo(x.importe)}</b></div>`;
 
@@ -195,12 +200,13 @@ function pagina(datos, estado, formulario, otras) {
   }
 
   function verBotes() {
-    return h`${datos.botes.botes.map((b, i) => { const p = b.puntos[Math.max(0, b.hoy)]; const antes = b.puntos[b.hoy - 1]; return h`<section class="hoja"><h2>${b.nombre}</h2><div class="gr">${euros(p.total)}</div><small style="margin-bottom:10px">al acabar ${de(p.mes)}${antes ? ` · ${signo(p.total - antes.total)} este mes` : ""}</small>${previsto(`bote${i}`, b, true)}</section>`; })}
+    return h`${datos.botes.botes.map((b, i) => { const p = b.puntos[Math.max(0, b.hoy)]; const antes = b.puntos[b.hoy - 1]; return h`<section class="hoja"><h2>${b.nombre}</h2><div class="gr">${euros(p.total)}</div><small style="margin-bottom:10px">al acabar ${de(p.mes)}${antes ? ` · ${signo(p.total - antes.total)} este mes` : ""}</small>${previsto(`bote${i}`, b, true)}${bote.acciones(b)}</section>`; })}
       <p class="q" style="margin:0 6px">Este dinero ya lo contaste como gasto al apartarlo: no está en tu dinero total. Discontinua: lo que prevé tu Excel.</p>`;
   }
 
   function verInversiones() {
     const v = datos.inversiones;
+    if (!v.inversiones.length) return h`<section class="hoja vacio">Aún no has apuntado ninguna.<button class="elige" style="width:100%;margin-top:16px" data-ir="i.nuevo:">Apuntar la primera</button></section>`;
     const tramos = [["1 mes", 31], ["3 meses", 92], ["Todo", 9999]].filter(([, d], i, l) => !i || v.evolucion.length > l[i - 1][1]);
     const [nombre, cuantos] = tramos.find(([n]) => n === estado.tramo) || tramos[tramos.length - 1];
     const e = v.evolucion.slice(-cuantos);
@@ -213,22 +219,35 @@ function pagina(datos, estado, formulario, otras) {
         ${e.length > 1 ? h`${tramos.length > 1 ? h`<div class="chips">${tramos.map(([n]) => h`<button data-ir="tramo:${n}" class="${n === nombre ? "si" : ""}">${n}</button>`)}</div>` : ""}
         ${lineas("cartera", { series: [{ color: "tenue", valores: e.map((x) => x.puesto) }, { color: "azul", valores: e.map((x) => x.valor) }], abajo: [[0, dia(e[0].dia)], [e.length - 1, dia(e[e.length - 1].dia)]], lee })}${leyenda([["azul", "lo que valen"], ["tenue", "lo que has puesto"]])}`
         : h`<p class="q">La gráfica sale con dos días apuntados.</p>`}</section>
-      <section class="hoja"><h2>Una a una</h2>${v.inversiones.filter((x) => x.valor > 0.005).sort((a, b) => b.valor - a.valor).map((x) => h`<div class="mov"><span>${x.nombre}<small>${[x.esteMes !== null && `último mes ${signo(x.esteMes)}`, !x.isin ? `puesto a mano el ${dia(x.dia)}` : viejo(x) && `precio del ${dia(x.dia)}`].filter(Boolean).join(" · ")}</small></span><span style="text-align:right"><b>${euros(x.valor)}</b><small class="${color(x.ganado)}">${signo(x.ganado)}</small></span></div>`)}
-        <a class="boton" href="${abrir("Gastos-Invertir")}">Apuntar o corregir ›</a></section>`;
+      <section class="hoja"><h2>Una a una</h2>${v.inversiones.slice().sort((a, b) => b.valor - a.valor).map((x) => h`<button class="mov" data-ir="i.ficha:${x.nombre}"><span>${x.nombre}<small>${x.valor > 0.005 ? [x.esteMes !== null && `último mes ${signo(x.esteMes)}`, !x.isin ? `puesto a mano el ${dia(x.dia)}` : viejo(x) && `precio del ${dia(x.dia)}`].filter(Boolean).join(" · ") : "ya no te queda nada"}</small></span><span style="text-align:right"><b>${euros(x.valor)}</b><small class="${color(x.ganado)}">${signo(x.ganado)}</small></span><span class="ir">›</span></button>`)}</section>`;
   }
 
   // ---- Pintar y tocar
   const form = formulario({ h, justo, datos: () => datos, pintar: () => pintar(), linea: (id, p) => h`<button class="mov" data-ir="editar:${id}"><span>${p.comercio}<small>${dia(p.fecha)}</small></span><b>${p.importe === null ? "¿importe?" : p.moneda === "EUR" ? justo(p.importe) : `${formatoNumero(p.importe, 2)} ${p.moneda}`}</b><span class="ir">›</span></button>` });
+  const cola = (nueva) => (nueva ? (enCola = nueva) : enCola);
+  const inv = inversiones({ h, justo, datos: () => datos, pintar: () => pintar(), dia, cola });
+  const bote = botes({ h, justo, datos: () => datos, pintar: () => pintar(), dia, cola, viaje: (mas) => form.abrir(null, Object.assign({ categoria: "Viajes" }, mas)) });
+  const aj = ajustes({ h, justo, hay: () => losAjustes, poner: (a) => { losAjustes = a; }, pintar: () => pintar(), dia, fijo: (x) => form.abrirFijo(x), empezada: () => !!datos.inversiones });
+  const FORMAS = [form, inv, bote, aj];
+  const abierta = () => FORMAS.find((x) => x.abierto());
+  // Lo que aún no está en el Excel y lo que no ha valido.
+  const enCamino = () => enCola.map((x) => (x.fallo ? h`<button class="aviso fallo" data-ir="${x.pedido.de === "bote" ? "b" : "i"}.cola:${x.clave}">Sin apuntar: ${x.pedido.texto}<small style="color:inherit">${x.fallo} Toca para arreglarlo ›</small></button>`
+    : h`<div class="aviso" role="status">${x.pedido.texto}<small>${x.espera ? `Aún no está en tu Excel. ${x.espera}` : "Guardando en tu Excel…"}</small></div>`));
   let visto = false; // lo último que se ha apuntado se dice hasta que se toca otra cosa
-  const hecho = () => (datos.hecho && !visto ? h`<div class="aviso hecho" role="status">${datos.hecho.texto}<small>${datos.leyendo ? "Enviando a tu Excel…" : datos.esperan ? "Se enviará al Excel más tarde" : "Ya está en tu Excel"}</small></div>` : "");
-  const VER = { mes: verMes, anio: verAnio, botes: verBotes, inversiones: verInversiones };
+  const hecho = () => (datos.hecho && !visto ? h`<div class="aviso hecho" role="status">${datos.hecho.texto}<small>${datos.hecho.detalle ? datos.hecho.detalle : datos.hecho.enExcel ? "Ya está en tu Excel" : datos.leyendo ? "Enviando a tu Excel…" : datos.esperan ? "Se enviará al Excel más tarde" : "Ya está en tu Excel"}</small></div>` : "");
+  const VER = { mes: verMes, anio: verAnio, botes: verBotes, inversiones: verInversiones, ajustes: aj.lista };
+  const EN_AJUSTES = { "Gastos-Pausa": "pausa", "Gastos-Actualizar": "actualizar" };
+  const avisar = (a) => (a.lista ? h`<button class="aviso" data-ir="revisar:">${a.texto}</button>` : EN_AJUSTES[a.script] ? h`<a class="aviso" href="#" data-pide="a.abrir:${EN_AJUSTES[a.script]}">${a.texto}</a>` : h`<a class="aviso" ${a.script ? h`href="${abrir(a.script)}"` : ""}>${a.texto}</a>`);
+  let porEditar = null; // el gasto de un aviso, si aún no se ha leído
+  let perdido = false;
+  const buscando = () => (porEditar ? h`<div class="aviso" role="status">Buscando ese gasto…</div>` : perdido ? h`<div class="aviso">No he podido abrir ese gasto: ya no está en tu Excel, o no hay conexión.</div>` : "");
   let porLlegar = {}; // la pestaña y el mes en que se estaba, si sus datos aún se están leyendo: al llegar se vuelve ahí
   function pintar() {
     const y = window.scrollY;
     lecturas = {};
-    document.body.className = esperando() && !form.abierto() ? "esperando" : ""; // lo de la anterior, sin que se pueda leer
-    if (form.abierto()) {
-      document.body.innerHTML = form.ver(hecho()).html;
+    document.body.className = esperando() && !abierta() ? "esperando" : ""; // lo de la anterior, sin que se pueda leer
+    if (abierta()) {
+      document.body.innerHTML = abierta().ver(hecho()).html;
       window.scrollTo(0, y);
       return;
     }
@@ -245,11 +264,12 @@ function pagina(datos, estado, formulario, otras) {
     const k = meses.findIndex((m) => m.mes === estado.mes);
     const avisos = datos.avisos[estado.pestana] || [];
     const parte = datos[estado.pestana];
+    const laHora = (x) => (estado.pestana === "mes" ? x.replace(/^(\d+\/\d+) .*/, "$1") : x); // con las flechas no cabe el día y la hora
     const titulo = estado.pestana === "mes" ? de(estado.mes) : ABAJO[estado.pestana];
     document.body.innerHTML = h`<header>${estado.pestana === "mes" ? h`<button class="paso" data-ir="paso:-1" ${k > 0 ? "" : "disabled"} aria-label="Mes anterior">‹</button>` : ""}
         <h1 style="${estado.pestana === "mes" ? "text-align:center" : ""}">${titulo.charAt(0).toUpperCase() + titulo.slice(1)}</h1>${estado.pestana === "mes" ? h`<button class="paso" data-ir="paso:1" ${k < meses.length - 1 ? "" : "disabled"} aria-label="Mes siguiente">›</button>` : ""}
-        <a class="hora ${datos.leyendo || esperando() ? "leyendo" : ""}" href="gastos-panel://leer/${elegida}" aria-label="${datos.leyendo || esperando() ? "Leyendo tu Excel" : "Actualizar"}"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.6-5.9M20 3.5V8h-4.5"/></svg>${((parte && parte.hora) || "").replace(estado.pestana === "mes" ? /^(\d+\/\d+) .*/ : /^$/, "$1")}</span></a>${estado.pestana === "inversiones" ? h`<a class="mas" href="${abrir("Gastos-Invertir")}" aria-label="Apuntar una inversión"></a>` : datos.apuntar ? h`<button class="mas" data-ir="apuntar:" aria-label="Apuntar un gasto"></button>` : ""}</header>
-      <main>${hecho()}${avisos.map((a) => (a.lista && Object.values(datos.formas).some((p) => !p.categoria) ? h`<button class="aviso" data-ir="revisar:">${a.texto}</button>` : h`<a class="aviso" ${a.script ? h`href="${abrir(a.script)}"` : ""}>${a.texto}</a>`))}${VER[estado.pestana]()}</main>
+        <a class="hora ${datos.leyendo || esperando() ? "leyendo" : ""}" href="gastos-panel://leer/${elegida}" aria-label="${datos.leyendo || esperando() ? "Leyendo tu Excel" : "Actualizar"}"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.6-5.9M20 3.5V8h-4.5"/></svg>${laHora(((estado.pestana === "ajustes" ? datos.mes : parte) || {}).hora || "")}</span></a>${estado.pestana === "inversiones" ? h`<button class="mas" data-ir="i.nuevo:" aria-label="Apuntar una inversión"></button>` : estado.pestana === "botes" && bote.hay() ? h`<button class="mas" data-ir="b.nuevo:" aria-label="Gastar o apartar en un bote"></button>` : estado.pestana !== "ajustes" && datos.apuntar ? h`<button class="mas" data-ir="apuntar:" aria-label="Apuntar un gasto"></button>` : ""}</header>
+      <main>${hecho()}${aj.decir()}${buscando()}${enCamino()}${avisos.map(avisar)}${VER[estado.pestana]()}</main>
       <nav>${Object.entries(ABAJO).filter(([c]) => datos[c]).map(([c, t]) => h`<button data-ir="pestana:${c}" class="${c === estado.pestana ? "si" : ""}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONOS[c]}"/></svg>${t}</button>`)}</nav>`.html;
     window.scrollTo(0, y);
   }
@@ -262,15 +282,23 @@ function pagina(datos, estado, formulario, otras) {
     abierta: (v) => alternar("abierta", v), dia: (v) => alternar("dia", Number(v)), vista: (v) => { Object.assign(estado, { vista: v, celda: null }); },
     celda: (v) => { estado.celda = v.split(".").map(Number); }, tramo: (v) => { estado.tramo = v; },
   };
+  const SUYAS = { "i.": inv, "b.": bote, "a.": aj }; // de quién es cada toque y cada campo; los demás, del formulario de gastos o de la página
   // Guardar es un enlace que solo entiende el script (Gastos-Panel); la página no sale de aquí.
   function pedir(e) {
     const b = e.target.closest("[data-pide]");
     if (!b) return;
-    const url = form.pedir(b.dataset.pide);
+    const que = b.dataset.pide;
+    const suya = SUYAS[que.slice(0, 2)];
+    const url = suya ? suya.pedir(que.slice(2)) : form.pedir(que);
     if (url) b.href = url;
     else e.preventDefault();
   }
-  const alEscribir = (e) => { if (e.target.dataset && e.target.dataset.campo) form.escribir(e.target.dataset.campo, e.target.value); };
+  const alEscribir = (e) => {
+    const campo = e.target.dataset && e.target.dataset.campo;
+    const suya = campo && SUYAS[campo.slice(0, 2)];
+    if (suya) suya.escribir(campo.slice(2), e.target.value);
+    else if (campo) form.escribir(campo, e.target.value);
+  };
   document.addEventListener("touchstart", () => {}, { passive: true }); // sin esto, iOS no enseña que se está pulsando
   document.addEventListener("input", alEscribir);
   document.addEventListener("change", alEscribir);
@@ -296,7 +324,11 @@ function pagina(datos, estado, formulario, otras) {
     if (b.disabled) return;
     const [que, ...v] = b.dataset.ir.split(":");
     visto = true;
+    perdido = false;
+    porEditar = null; // ha seguido con otra cosa
+    aj.olvidar();
     if (que.startsWith("f.")) return form.tocar(que.slice(2), v.join(":"));
+    if (SUYAS[que.slice(0, 2)]) return SUYAS[que.slice(0, 2)].tocar(que.slice(2), v.join(":"));
     if (que === "apuntar") return form.abrir(null);
     if (que === "editar") return form.abrir(v.join(":"));
     if (que === "revisar") return form.revisar();
@@ -315,13 +347,20 @@ function pagina(datos, estado, formulario, otras) {
   };
   document.addEventListener("pointerdown", leer);
   document.addEventListener("pointermove", leer);
+  const escribiendo = () => FORMAS.some((x) => x.escribiendo());
+  let dicho = null; // lo último que se ha dicho que ya está
   window.recibir = (nuevos) => {
     recordar(nuevos);
     if (nuevos.modo !== elegida) return; // ha llegado después de tocar a otra
     poner(nuevos);
     const cerrado = datos.hecho && form.guardado(datos.hecho.n);
-    if (cerrado) visto = false;
-    if (!form.escribiendo()) pintar(); // con el formulario abierto no se toca nada: se ve al cerrarlo
+    const otraDicha = datos.hecho && datos.hecho.enExcel && datos.hecho.enExcel !== dicho;
+    if (otraDicha) dicho = datos.hecho.enExcel;
+    if (cerrado || otraDicha) visto = false;
+    if (porEditar && datos.formas[porEditar] && !abierta()) form.abrir(porEditar);
+    if (porEditar && !datos.leyendo && !datos.formas[porEditar]) perdido = true;
+    if (porEditar && (datos.formas[porEditar] || !datos.leyendo)) porEditar = null;
+    if (cerrado || !escribiendo()) pintar(); // con el formulario abierto no se toca nada: se ve al cerrarlo
     if (cerrado) form.subir();
   };
   // Lo de otra persona, para cuando se toque. Si ya se está esperando por ella, sale.
@@ -329,17 +368,40 @@ function pagina(datos, estado, formulario, otras) {
     recordar(suyos);
     if (suyos.modo !== elegida || !esperando()) return;
     ponerRecordada();
-    if (!form.escribiendo()) pintar();
+    if (!escribiendo()) pintar();
   };
-  window.fallo = (texto) => form.fallo(texto);
+  window.fallo = (texto, yaCuenta) => form.fallo(texto, yaCuenta);
+  window.ajuste = (r) => {
+    aj.contestado(r);
+    if (r.inversiones) porLlegar = { pestana: "inversiones" };
+  };
+  window.cola = (lista) => {
+    enCola = lista;
+    if (!escribiendo()) pintar();
+  };
+  window.encontrado = (x) => inv.encontrado(x);
+  // Lo que se ha tocado en el widget o en un aviso: { apuntar: [categorías] }, { editar: id }, { revisar: true } o { ajuste: pantalla }.
+  const { apuntar, editar, revisar, ajuste } = estado;
+  for (const campo of ["apuntar", "editar", "revisar", "ajuste"]) delete estado[campo];
+  if (editar && !datos.formas[editar]) porEditar = editar;
   pintar();
+  if (apuntar && datos.apuntar) {
+    const primeras = apuntar.filter((c) => datos.apuntar.categorias.includes(c));
+    form.abrir(null, { primeras, categoria: primeras.length === 1 ? primeras[0] : null });
+  } else if (editar && !porEditar) form.abrir(editar);
+  else if (revisar) form.revisar();
+  else if (ajuste) { // la pide el script al abrir
+    aj.abrir(ajuste, "inicio");
+    pintar();
+  }
   const abierto = document.querySelector("[aria-expanded=true],.sel");
   if (abierto) abierto.scrollIntoView({ block: "center" });
 }
 
 const json = (x) => JSON.stringify(x).replace(/</g, "\\u003c");
-function html(datos, estado = {}, otras = []) {
-  return `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';script-src 'unsafe-inline'"><title>Gastos</title><style>${ESTILO}${F.ESTILO}</style></head><body><script>${[lib.formatoNumero, lib.formatoCorto, lib.marcasEje, lib.etiquetasEje, lib.colorBarra, lib.parseNumero].join("\n")}
-(${pagina})(${json(datos)}, ${json(Object.assign({ pestana: "mes" }, estado))}, ${F.formulario}, ${json(otras)})</script></body></html>`;
+// cola: lo pedido que aún no está en el Excel (panel-cola).
+function html(datos, estado = {}, otras = [], cola = []) {
+  return `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';script-src 'unsafe-inline'"><title>Gastos</title><style>${ESTILO}${F.ESTILO}${FI.ESTILO}</style></head><body><script>${[lib.formatoNumero, lib.formatoCorto, lib.marcasEje, lib.etiquetasEje, lib.colorBarra, lib.parseNumero].join("\n")}
+(${pagina})(${json(datos)}, ${json(Object.assign({ pestana: "mes" }, estado))}, ${json(otras)}, ${json(cola)}, { formulario: ${F.formulario}, inversiones: ${FI.inversiones}, botes: ${FB.botes}, ajustes: ${FA.ajustes} })</script></body></html>`;
 }
 module.exports = { html, json };

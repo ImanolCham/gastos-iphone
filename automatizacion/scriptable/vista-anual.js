@@ -176,7 +176,7 @@ async function construir() {
   }
   if (g.aviso) {
     g.w.addSpacer(6);
-    d.pastilla(g.w, g.aviso.texto, g.aviso.script && `scriptable:///run?scriptName=${g.aviso.script}`);
+    d.pastilla(g.w, g.aviso.texto, g.aviso.script && lib.enlaceAviso(g.aviso.script));
   }
   return g.w;
 }

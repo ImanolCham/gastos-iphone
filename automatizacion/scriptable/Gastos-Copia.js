@@ -9,9 +9,6 @@ const graph = importModule("gastos-graph");
 const envio = importModule("gastos-envio");
 const perfilMod = importModule("gastos-perfil");
 
-const ESPERAS = 8;
-const esperar = (ms) => new Promise((seguir) => Timer.schedule(ms, false, seguir));
-
 async function main() {
   if (!perfilMod.configurado() || !graph.haySesion()) {
     return ui.avisarError("Este iPhone no está conectado al Excel. Ejecuta primero el script Gastos-Alta.");
@@ -32,14 +29,9 @@ async function main() {
   const fin = new Alert();
   fin.addAction("Vale");
   try {
-    let estado = await envio.copiaSemanal(new Date(), true);
-    for (let i = 0; i < ESPERAS && estado.nombre; i++) {
-      await esperar(2000);
-      estado = await envio.copiaSemanal(new Date());
-    }
-    fin.title = estado.nombre ? "Copia pedida" : "Copia hecha";
-    fin.message = estado.nombre ? "OneDrive aún la está haciendo. El widget comprobará luego que está."
-      : `Está en «${graph.CARPETA_COPIAS}», junto a tu Excel.`;
+    const hecha = await envio.copiaAhora();
+    fin.title = hecha ? "Copia hecha" : "Copia pedida";
+    fin.message = hecha ? `Está en «${graph.CARPETA_COPIAS}», junto a tu Excel.` : "OneDrive aún la está haciendo. El widget comprobará luego que está.";
   } catch (e) {
     fin.title = "No he podido hacer la copia";
     fin.message = e.message;

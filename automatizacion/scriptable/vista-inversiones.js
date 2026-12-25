@@ -66,7 +66,7 @@ function grafica(evolucion, ancho, alto) {
 }
 
 async function construir() {
-  const { w, grande, alta, ancho, alto } = d.marco("scriptable:///run?scriptName=Gastos-Invertir");
+  const { w, grande, alta, ancho, alto } = d.marco(d.urlPanel("inversiones"));
   const ahora = new Date();
   const hoy = inv.diaDe(ahora);
   let faltan = false;
@@ -125,7 +125,7 @@ async function construir() {
   }
   if (aviso) {
     w.addSpacer(6);
-    d.pastilla(w, aviso.texto, aviso.script && `scriptable:///run?scriptName=${aviso.script}`);
+    d.pastilla(w, aviso.texto, (faltan ? lib.enlacePanel({ ajuste: "empezar" }) : aviso.script && lib.enlaceAviso(aviso.script)));
   }
   w.addSpacer();
   return w;

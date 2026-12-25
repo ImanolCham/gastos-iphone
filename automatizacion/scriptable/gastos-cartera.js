@@ -174,17 +174,19 @@ async function leerPrecios(estado, hoy, desde) {
 }
 
 const DIAS_GRAFICA = 400;
+const APUNTES = 200;
 
 function guardar(estado, resultado, fallan, ahora) {
   const datos = { version: 1, generado: ahora.toISOString(), fallan, evolucion: estado.evolucion.slice(-DIAS_GRAFICA).map(({ dia, valor, puesto }) => ({ dia, valor, puesto })),
-    ...resultado, inversiones: resultado.inversiones.map(({ nombre, isin, dia, unidades, valor, ganado, pct, esteMes, antes }) => ({ nombre, isin, dia, unidades, valor, ganado, pct, esteMes, antes })) };
+    ...resultado, inversiones: resultado.inversiones.map(({ nombre, isin, donde, dia, precio, unidades, puesto, valor, ganado, pct, esteMes, antes }) => ({ nombre, isin, donde, dia, precio, unidades, puesto, valor, ganado, pct, esteMes, antes })),
+    movimientos: estado.movimientos.slice(-APUNTES).map(({ id, dia, que, nombre, euros, unidades, exacto }) => ({ id, dia, que, nombre, euros, unidades, exacto })) }; // para el panel
   io.guardarResumen(datos, "cartera");
   return datos;
 }
 
 // Lee el Excel y los precios, y escribe lo que haya cambiado. Lo que enseña el widget se guarda antes de escribir: si iOS lo corta a
-// mitad, la pasada siguiente termina lo que falte. desde: día de un movimiento recién apuntado o borrado.
-async function actualizar({ estado = null, desde = null } = {}) {
+// mitad, la pasada siguiente termina lo que falte. desde: día de un movimiento recién apuntado o borrado. alSaber: recibe esos datos sin esperar a que se escriban.
+async function actualizar({ estado = null, desde = null, alSaber = null } = {}) {
   const ahora = new Date();
   const hoy = inv.diaDe(ahora);
   estado = estado || await leer();
@@ -200,6 +202,7 @@ async function actualizar({ estado = null, desde = null } = {}) {
   const filasEvolucion = estado.evolucion.length;
   estado.evolucion.push(...nuevas);
   const datos = guardar(estado, inv.calcular(estado, hoy), Object.keys(series).filter((n) => !series[n]), ahora);
+  if (alSaber) alSaber(datos);
 
   const tocadas = estado.inversiones.filter((x) => cambian.includes(x.nombre) && x.dia);
   await escribirSeguidas(CARTERA, "G", "H", tocadas.map((x) => ({ fila: x.fila, valores: [x.precio, inv.serial(x.dia)] })));
@@ -248,16 +251,26 @@ async function apuntar(estado, movimiento, { inversion = null, valor = null } = 
 }
 
 // El valor de una sin ISIN, sin nada que apuntar: su fecha pasa a ser la de hoy.
-async function ponerValor(estado, x, valor) {
+// conHistoria: también cambia lo que valía cada día desde entonces.
+async function ponerValor(estado, x, valor, desde = null, conHistoria = false) {
   if (x.isin) return actualizar({ estado });
   await graph.escribirRango(CARTERA, `G${x.fila}:H${x.fila}`, { values: [[valor, inv.serial(inv.diaDe(new Date()))]] });
-  return actualizar();
+  if (conHistoria) await corregirHistoria(x.nombre, desde, valor - (x.precio || 0));
+  return actualizar({ desde });
 }
 
 async function quitarFila(hoja, columnas, lista, fila) {
   const rango = `A${fila}:${columnas}${fila}`;
   if (lista.length > 1) await graph.borrarFilas(hoja, rango);
   else await graph.vaciarRango(hoja, rango);
+}
+
+// La fila de Cartera de una inversión que se ha quedado sin apuntes.
+async function quitarInversion(nombre, desde = null) {
+  const estado = await leer();
+  const x = estado.inversiones.find((i) => inv.mismoNombre(i.nombre, nombre));
+  if (x) await quitarFila(CARTERA, "N", estado.inversiones, x.fila);
+  return actualizar({ desde });
 }
 
 // Borra un movimiento y, si era el único de esa inversión, también su fila de Cartera.
@@ -277,7 +290,8 @@ async function borrar(id) {
 }
 
 // Cambia un movimiento: { dia, euros, unidades, exacto }. valor e inicio: los nuevos de una sin ISIN, que no salen de los movimientos.
-async function editar(id, cambios, { valor = null, inicio = null } = {}) {
+// dia: el que tenía antes, si se está terminando uno que se cortó con el día ya cambiado.
+async function editar(id, cambios, { valor = null, inicio = null } = {}, dia = null) {
   const estado = await leer(); // recién leído: las filas pueden haberse movido
   const m = estado.movimientos.find((x) => x.id === id);
   if (!m) throw new Error("Ese apunte ya no está en el Excel.");
@@ -286,10 +300,10 @@ async function editar(id, cambios, { valor = null, inicio = null } = {}) {
   await graph.escribirRango(APORTACIONES, `E${m.fila}:G${m.fila}`, { values: [[cambios.euros, cambios.unidades, cambios.exacto]] });
   if (x && valor !== null) {
     await graph.escribirRango(CARTERA, `G${x.fila}`, { values: [[valor]] });
-    await corregirHistoria(x.nombre, m.dia, valor - (x.precio || 0));
+    await corregirHistoria(x.nombre, dia || m.dia, valor - (x.precio || 0));
   }
   if (x && inicio !== null) await graph.escribirRango(CARTERA, `M${x.fila}`, { values: [[inicio]] });
-  return actualizar({ desde: [m.dia, cambios.dia].sort()[0] });
+  return actualizar({ desde: [m.dia, cambios.dia, dia].filter(Boolean).sort()[0] });
 }
 
 // Los movimientos van unidos a su inversión por el nombre: se cambia en los dos sitios o en ninguno.
@@ -301,7 +315,8 @@ async function renombrar(antes, { nombre, donde }) {
   const poner = async (n, sitio) => {
     await escribirSeguidas(APORTACIONES, "C", "C", suyos.map((m) => ({ fila: m.fila, valores: [n] })));
     await graph.escribirRango(CARTERA, `A${x.fila}`, { values: [[n]] });
-    await graph.escribirRango(CARTERA, `D${x.fila}`, { values: [[sitio]] });
+    if (sitio) await graph.escribirRango(CARTERA, `D${x.fila}`, { values: [[sitio]] });
+    else await graph.vaciarRango(CARTERA, `D${x.fila}`); // escribir «» no vacía la casilla
   };
   try {
     await poner(nombre, donde);
@@ -373,4 +388,4 @@ async function enlazadoEn(mes) {
   return !!e && e.desde <= mes;
 }
 
-module.exports = { crear, leer, actualizar, apuntar, ponerValor, borrar, editar, renombrar, mirarEnlace, enlazar, enlazadoEn };
+module.exports = { crear, leer, actualizar, apuntar, ponerValor, borrar, quitarInversion, editar, renombrar, mirarEnlace, enlazar, enlazadoEn };

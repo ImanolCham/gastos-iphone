@@ -255,6 +255,32 @@ function masUsadas(tabla, ahora, quien = "", principal = quien) {
   return [...veces].filter(([, n]) => n >= USOS_MINIMOS).sort((a, b) => b[1] - a[1]).map(([clave]) => JSON.parse(clave));
 }
 
+const USOS_SITIO = 3;
+const MAXIMO_SITIOS = 8;
+
+// Los sitios donde más apuntas, para ponerlos de un toque: [{ comercio, categoria, reparto, personas, otra_incluida, importe }]. Primero los que
+// apuntas a mano, que los de Apple Pay ya vienen puestos. importe: si las últimas veces ha sido siempre el mismo; si no, null.
+function sitiosDeSiempre(tabla, ahora, quien = "", principal = quien) {
+  const hoy = serialExcel(ahora);
+  const sitios = new Map();
+  for (const f of tabla) {
+    if (!f.id || typeof f.fecha !== "number" || f.fecha > hoy || f.fecha < hoy - DIAS_USOS || (f.quien || principal) !== quien || f.origen === "Gasto fijo") continue;
+    const p = pagoDesdeFila(f);
+    const clave = claveRegla(p.comercio);
+    if (!clave || !(p.importe > 0) || p.moneda !== "EUR" || !CATEGORIAS_MENU.includes(p.categoria) || clave === claveRegla(p.categoria) || p.reparto === "Mi parte fija") continue;
+    sitios.set(clave, (sitios.get(clave) || []).concat([{ ...p, fecha: f.fecha }]));
+  }
+  const aMano = (veces) => veces.filter((p) => p.origen !== "Apple Pay").length;
+  return [...sitios.values()].filter((veces) => veces.length >= USOS_SITIO).sort((a, b) => aMano(b) - aMano(a) || b.length - a.length).slice(0, MAXIMO_SITIOS).map((veces) => {
+    const orden = veces.sort((a, b) => b.fecha - a.fecha);
+    const combinacion = ({ categoria, reparto, personas, otra_incluida }) => JSON.stringify({ categoria, reparto, personas, otra_incluida });
+    const cuantas = (c) => orden.filter((p) => combinacion(p) === c).length;
+    const [comun] = [...new Set(orden.map(combinacion))].sort((a, b) => cuantas(b) - cuantas(a)); // si empatan, la última
+    const iguales = orden.slice(0, USOS_SITIO).every((p) => p.importe === orden[0].importe);
+    return { comercio: orden[0].comercio.trim(), ...JSON.parse(comun), importe: iguales ? orden[0].importe : null };
+  });
+}
+
 // solo: el libro es de una persona, así que la casa no se divide.
 function repartoPorDefecto(categoria, solo = false) {
   if (esCasa(categoria) && !solo) return { reparto: "Casa", personas: 2, otra_incluida: true, mi_parte_fija: null };
@@ -421,6 +447,13 @@ function horaDatos(isoGenerado, ahora) {
   const hora = `${dos(d.getHours())}:${dos(d.getMinutes())}`;
   return d.toDateString() === ahora.toDateString() ? hora : `${dos(d.getDate())}/${dos(d.getMonth() + 1)} ${hora}`;
 }
+
+// Abre el panel tal como diga estado: { pestana, modo, mes }, o en lo que se va a hacer: { apuntar: [categorías] }, { editar: id }, { revisar: true } o
+// { ajuste: pantalla }.
+const enlacePanel = (estado) => `scriptable:///run?scriptName=Gastos-Panel&en=${encodeURIComponent(JSON.stringify(estado))}`;
+const EN_EL_PANEL = { "Gastos-Pausa": { ajuste: "pausa" }, "Gastos-Actualizar": { ajuste: "actualizar" }, "Gastos-Invertir": { pestana: "inversiones" }, "Gastos-Revisar": { revisar: true } };
+// Lo que abre un aviso (motivoParada). El alta y conectar, que tienen pantallas de Microsoft, son su propio script.
+const enlaceAviso = (script) => (EN_EL_PANEL[script] ? enlacePanel(EN_EL_PANEL[script]) : `scriptable:///run?scriptName=${script}`);
 
 // Por qué no se ha podido leer el Excel: { texto, script } con el script que lo arregla, o sin script si se arregla solo.
 function motivoParada(error, dadoDeAlta = true) {
@@ -804,6 +837,12 @@ function columnaMes(fila0, mes) {
 
 function nombreLimite(clave, prefijo = "") {
   return "Limite" + prefijo + clave.charAt(0).toUpperCase() + clave.slice(1);
+}
+
+// La casilla a la que apunta un nombre del Excel («='Mi hoja'!$B$2»), o null si es otra cosa: un rango, un número, un error.
+function sitioDeNombre(formula) {
+  const m = String(formula || "").match(/^=(?:'((?:[^']|'')+)'|([^'!:+*/#(),;\s-]+))!\$?([A-Z]{1,3})\$?(\d+)$/);
+  return m ? { hoja: m[1] ? m[1].replace(/''/g, "'") : m[2], celda: `${m[3]}${m[4]}` } : null;
 }
 
 function resumenDesdeValores(valores, mesTxt, limites, incluidos, sinCategoria, generado) {
@@ -1442,10 +1481,10 @@ function parametroGrafica(config, parametro) {
 if (typeof Keychain !== "undefined" && Keychain.contains("gastos_config")) usarFicha(JSON.parse(Keychain.get("gastos_config")).ficha);
 
 module.exports = {
-  usarFicha, hojaMovimientos, CONFIG_NUEVA, perfilDesde, hojaDe, modoWidget, configDesdeLibro, codificarEnlace, textoCelda, permiteReparto, nombreLimite,
+  usarFicha, hojaMovimientos, CONFIG_NUEVA, perfilDesde, hojaDe, modoWidget, configDesdeLibro, codificarEnlace, textoCelda, permiteReparto, nombreLimite, sitioDeNombre,
   VERSION, SIN_CATEGORIA, RECHAZADO, INGRESO_EXTRA, CATEGORIAS_CASA, CATEGORIAS_REPARTO, CATEGORIAS_MENU,
   redondear, parseNumero, parseImporte, normalizarComercio, claveRegla, buscarSugerencia, recordarCategoria,
-  MONEDAS, titular, repartoVale, esCasa, eliminar, necesitaReparto, esTarjetaTransporte, categoriaAutomatica, faltaImporte, opcionesMenu, opcionesBarra, masUsadas, repartoPorDefecto, repartoDesdeOpcion, calcularPartes,
+  MONEDAS, titular, repartoVale, esCasa, eliminar, necesitaReparto, esTarjetaTransporte, categoriaAutomatica, faltaImporte, opcionesMenu, opcionesBarra, masUsadas, sitiosDeSiempre, repartoPorDefecto, repartoDesdeOpcion, calcularPartes,
   generarId, mesDe, prefijoMes, construirPago, MAXIMO_MESES, sePuedeRepartir, repartirEnMeses, fusionarPagos, formatoNumero, formatoImporte,
   textoConfirmacion, nombreMes, horaDatos, motivoParada, avisoParada, filasQueFaltan, colorBarra, totalesWidget,
   COLUMNAS, CALCULADAS, NOTA_PROVISIONAL, NOTA_DUPLICADO, NOTA_CAMBIO, NOTA_REVISAR_CAMBIO, NOTA_REVISAR_IMPORTE, NOTA_RECHAZADO,
@@ -1453,7 +1492,7 @@ module.exports = {
   planificarEnvio, filaVacia, idsPorArreglar, normalizarEtiqueta, buscarFila, columnaMes, resumenDesdeValores,
   pendientesDeClasificar, listaRevision, pagoDesdeFila, faltaCategoria, etiquetaRevision,
   AJUSTE_EXTRAS, letraColumna, mesesAjuste, planificarAjusteExtras, NOTA_VA_A,
-  BARRAS, CATEGORIAS_APARTE, filasDeBarra, gastadoPorBarra, esFilaAparte, parteDe, compararMeses, ritmoMes, objetivoAhorro, mesesCerrados, proponerLimites, esCifraFija, vencimientos, pagoFijo, filaQueYaCuenta, leerEntrada, entradaVacia, gastoHablado,
+  enlacePanel, enlaceAviso, BARRAS, CATEGORIAS_APARTE, filasDeBarra, gastadoPorBarra, esFilaAparte, parteDe, compararMeses, ritmoMes, objetivoAhorro, mesesCerrados, proponerLimites, esCifraFija, vencimientos, pagoFijo, filaQueYaCuenta, leerEntrada, entradaVacia, gastoHablado,
   categoriaHablada, copiaCaducada, avisoCopia, copiasSobrantes, nombreCopia, esCopia, MAXIMO_BARRAS, filasDeGasto, etiquetaFila, opcionesBarras, barrasVisibles, PARTIDAS_VIAJE, viajeDeMoneda,
   repartoRecordado, recordarReparto, etiquetaReparto, avisoLimite, avisoCierre, textoCierre, mesAnterior,
   filasSinFormulas, hojasPorAnio, serieDeHoja, unirHistorico, datosAnuales, datosDinero, marcasEje, etiquetasEje, formatoCorto, formatoMiles, formatoSigno, mesCorto, parametroGrafica,
