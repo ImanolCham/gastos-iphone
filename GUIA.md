@@ -19,7 +19,7 @@ Calcula una media hora. Hazlo en orden: cada paso necesita el anterior.
 - **Gastos.xlsx**: tu Excel, vacío.
 - **Instalar-Gastos.scriptable**: el instalador. Lleva dentro todos los scripts.
 - **Instalar-Gastos.txt**: el mismo instalador en texto, por si el otro no se abre.
-- **Scripts/**: los 34 scripts sueltos. No los necesitas si el instalador funciona.
+- **Scripts/**: los 39 scripts sueltos. No los necesitas si el instalador funciona.
 
 ## Qué necesitas
 
@@ -112,6 +112,22 @@ Cada widget lleva arriba a la derecha un botón **↻** con la hora de los datos
 
 Necesita Scriptable 1.8 o posterior. Si al tocarlo dice que no encuentra el atajo «Actualizar gastos», actualiza Scriptable en el App Store.
 
+### El panel
+
+Es una pantalla dentro de Scriptable con lo mismo que los widgets y más detalle. Se abre tocando el nombre del mes en **Gastos-Widget**, tocando **Gastos-Anual** o **Gastos-Dinero**, o ejecutando **Gastos-Panel**.
+
+- **Mes:** en qué se ha ido. Toca una barra y salen sus gastos; toca un gasto y lo corriges o lo eliminas ahí mismo. Debajo tienes lo de cada día y, con las flechas, los meses anteriores.
+- **Año:** ingresos, gastos, un mapa por categorías y tu dinero total. Toca una gráfica para leer la cifra.
+- **Botes** e **Inversiones:** solo salen si tu Excel los lleva. En Inversiones, el **＋** de arriba apunta una inversión.
+- **＋:** apunta un gasto o un ingreso sin salir del panel: importe, qué es, categoría y cómo se reparte. Debajo tienes devoluciones, otra moneda y repartir en varios meses. Al apuntarlo vuelves al panel y se envía al Excel mientras sigues; no hace falta esperar. Sin internet, se guarda y se envía más tarde.
+- **El aviso «sin categoría»:** abre los que faltan por clasificar.
+
+Si compartís el Excel, arriba eliges ver lo tuyo, lo de la otra persona o lo de los dos.
+
+Sale al momento con lo último guardado y se pone al día solo. El calendario solo puede enseñar lo que tiene día: lo que escribes a mano en la hoja del año sale aparte, como «sin día».
+
+Para tenerlo como un icono más, crea un atajo en la app Atajos con la acción **Abrir URL** y esta dirección: `scriptable:///run?scriptName=Gastos-Panel`. Ponle de nombre «Gastos» y elige **Añadir a pantalla de inicio**.
+
 ## 6. Pruébalo
 
 1. Toca una barra del widget y añade un gasto de 1 €.
@@ -155,9 +171,9 @@ Sáltate este paso si no inviertes. Puedes hacerlo otro día.
 - **Para corregir un gasto de otro día:** ejecuta **Gastos-Revisar** y elige **Cambiar uno ya apuntado…** (si no hay pendientes, la lista sale directamente). Verás los de este mes y el pasado, y puedes cambiar la categoría, el reparto o el importe, o eliminarlo. También salen los que hayas escrito o copiado a mano en **Movimientos**.
 - **Lo que no pagas con el iPhone (efectivo, tarjeta física, Bizum, internet):** en el widget del mes, toca la barra de su categoría, escribe el importe y pulsa el botón que toque, por ejemplo **Ocio · todo mío**. Es una sola pantalla. «Qué es» es opcional: en blanco, se queda con el nombre de la categoría.
 - **Un gasto que es entero de la otra persona** (si compartís el Excel): al apuntarlo elige **Todo de…** y su nombre. Va a su pestaña y a ti no te cuenta. Si te equivocas, lo corriges desde tu iPhone, en **Gastos-Revisar**. Al pagar con Apple Pay solo lo pregunta en ocio, extras y viajes. Comida, limpieza y cosas de la casa van siempre a medias.
-- **Ingresos, devoluciones, otra moneda o una categoría sin barra:** toca la parte de arriba del widget, escribe el importe y elige la categoría. Con **Aceptar y apuntar otro** sigues con el siguiente. Si compartís el Excel, en los ingresos te pregunta de quién es.
+- **Ingresos, devoluciones, otra moneda o una categoría sin barra:** toca las cifras de arriba del widget, escribe el importe y elige la categoría. Con **Aceptar y apuntar otro** sigues con el siguiente. Si compartís el Excel, en los ingresos te pregunta de quién es.
 - **Para apuntar desde la pantalla de bloqueo:** en **Atajos**, crea uno que abra la URL `scriptable:///run?scriptName=Gastos-Anadir`. Ponlo en el sitio de la linterna o de la cámara al personalizar la pantalla de bloqueo, o en el botón de acción si tu iPhone lo tiene.
-- **Para repartir un gasto grande en varios meses:** toca la parte de arriba del widget, elige **Repartir en varios meses…** y di en cuántos, contando el actual. Si ya estaba apuntado, está en **Gastos-Revisar**. Cada mes cuenta su parte.
+- **Para repartir un gasto grande en varios meses:** toca las cifras de arriba del widget, elige **Repartir en varios meses…** y di en cuántos, contando el actual. Si ya estaba apuntado, está en **Gastos-Revisar**. Cada mes cuenta su parte.
 - **Para que otra persona use el mismo Excel:** ejecuta **Gastos-Compartir** y mándale el enlace. Podrá ver y cambiar todo el archivo.
 - **Para elegir qué sale en el widget del mes:** ejecuta **Gastos-Barras** y toca hasta 8 filas en el orden en que quieras verlas. En el mediano salen las dos primeras.
 - **Flechas ▲ ▼ en el widget grande:** cuánto más o menos llevas que el mes pasado a estas alturas. Salen cuando ya tienes apuntado el mes anterior entero.
@@ -219,4 +235,4 @@ Ejecuta **Gastos-Actualizar** en Scriptable. Tu Excel sirve igual y no tienes qu
 - **Al pagar sale «No ha llegado ningún pago», o el importe o el comercio salen mal:** borra el atajo y añádelo otra vez con el enlace del paso 4.
 - **El widget dice «En pausa»:** tócalo y elige **Reanudar**.
 - **No encuentra un ISIN:** cópialo otra vez de su ficha. Si sigue sin salir, usa **No tiene ISIN** y pon su valor a mano.
-- **El instalador no funciona:** añade a Scriptable los 34 archivos de la carpeta **Scripts**, sin cambiarles el nombre, y sigue por el paso 3.
+- **El instalador no funciona:** añade a Scriptable los 39 archivos de la carpeta **Scripts**, sin cambiarles el nombre, y sigue por el paso 3.

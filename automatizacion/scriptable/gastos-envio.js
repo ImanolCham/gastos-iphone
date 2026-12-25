@@ -332,55 +332,51 @@ async function leerObjetivo(modo) {
   return graph.leerNombre(`Objetivo${modo === "persona2" ? perfilMod.config().prefijoLimite2 : ""}Ahorro`).catch(() => null);
 }
 
-// Para el widget grande vertical: el objetivo de ahorro y el gasto día a día, comparado con el mes pasado. Si algo falla, sale sin ello.
-async function completar(resumen, { valores, tabla, ahora, modo, principal }) {
+// Todo lo que hace falta para enseñar un mes, pedido a la vez: así se espera a la red una sola vez. antes: la hoja del año pasado, solo en enero.
+async function leerDelMes(modo, ahora) {
   const config = perfilMod.config();
-  const antes = new Date(ahora.getFullYear(), ahora.getMonth() - 1, 1);
-  const [objetivo, hoja] = await Promise.all([
-    leerObjetivo(modo),
-    antes.getFullYear() === ahora.getFullYear() ? valores : graph.leerHoja(lib.hojaDe(config, modo, antes.getFullYear()), "A1:N60").catch(() => null),
-  ]);
-  const pasado = hoja && lib.resumenDesdeValores(hoja, lib.mesDe(antes), {}, [], 0, "").gastos;
-  resumen.objetivo = objetivo;
-  resumen.ritmo = lib.ritmoMes(tabla, ahora, modo, principal, resumen.gastos, pasado);
+  const hoja = lib.hojaDe(config, modo, ahora.getFullYear());
+  const [valores, tabla, limites, objetivo, antes] = await Promise.all([graph.leerHoja(hoja, "A1:N150"), graph.leerTabla(),
+    leerLimites(modo === "juntos" ? 2 : 1, modo === "persona2" ? config.prefijoLimite2 : ""), leerObjetivo(modo),
+    ahora.getMonth() ? null : graph.leerHoja(lib.hojaDe(config, modo, ahora.getFullYear() - 1), "A1:N60").catch(() => null)]);
+  return { hoja, valores, tabla, limites, objetivo, antes };
+}
+
+// Lo que completa el mes: el objetivo de ahorro, la comparación y el gasto día a día frente al mes pasado.
+function completar(resumen, { valores, tabla, objetivo, antes }, ahora, modo, principal) {
+  const hoja = ahora.getMonth() ? valores : antes;
+  const pasado = hoja && lib.resumenDesdeValores(hoja, lib.mesDe(new Date(ahora.getFullYear(), ahora.getMonth() - 1, 1)), {}, [], 0, "").gastos;
+  return Object.assign(resumen, { objetivo, comparado: lib.compararMeses(tabla, ahora, modo, principal), ritmo: lib.ritmoMes(tabla, ahora, modo, principal, resumen.gastos, pasado) });
 }
 
 async function actualizarResumen() {
   const ahora = new Date();
-  const config = perfilMod.config();
   const perfil = perfilMod.perfil();
   const mes = lib.mesDe(ahora);
-  // Sola la primera llamada, que renueva la sesión si hace falta; el resto a la vez para no agotar el tiempo del widget.
-  const hoja = lib.hojaDe(config, perfil.modo, ahora.getFullYear());
-  let valores = await graph.leerHoja(hoja, "A1:N150");
-  const [tabla, limites] = await Promise.all([graph.leerTabla(), leerLimites(1, perfil.modo === "persona2" ? config.prefijoLimite2 : "")]);
+  const leido = await leerDelMes(perfil.modo, ahora);
+  const { tabla } = leido;
   guardarRapidas(tabla, ahora);
-  if (await repararFormulas(tabla)) valores = await graph.leerHoja(hoja, "A1:N150");
+  if (await repararFormulas(tabla)) leido.valores = await graph.leerHoja(leido.hoja, "A1:N150");
   const mias = tabla.filter((f) => (f.quien || perfil.principal) === perfil.yo);
   const incluidos = mias.filter((f) => f.id && typeof f.fecha === "number" && lib.mesDeSerial(f.fecha) === mes)
     .map((f) => String(f.id));
   const sinCategoria = mias.filter((f) => f.categoria === lib.SIN_CATEGORIA).length;
-  const resumen = lib.resumenDesdeValores(valores, mes, limites, incluidos, sinCategoria, ahora.toISOString());
-  resumen.comparado = lib.compararMeses(tabla, ahora, perfil.modo, perfil.principal);
-  await completar(resumen, { valores, tabla, ahora, modo: perfil.modo, principal: perfil.principal });
+  const resumen = completar(lib.resumenDesdeValores(leido.valores, mes, leido.limites, incluidos, sinCategoria, ahora.toISOString()), leido, ahora, perfil.modo, perfil.principal);
   io.guardarResumen(resumen);
-  return resumen;
+  return Object.assign(resumen, { tabla }); // para el panel; no se guarda
 }
 
 // Otras pestañas del año para el widget (campo Parameter): "persona1", "persona2" o "juntos".
 async function actualizarResumenDe(modo) {
   const ahora = new Date();
-  const config = perfilMod.config();
-  const valores = await graph.leerHoja(lib.hojaDe(config, modo, ahora.getFullYear()), "A1:N150");
-  const [limites, tabla] = await Promise.all([leerLimites(modo === "juntos" ? 2 : 1, modo === "persona2" ? config.prefijoLimite2 : ""), graph.leerTabla()]);
-  const resumen = lib.resumenDesdeValores(valores, lib.mesDe(ahora), limites, [], 0, ahora.toISOString());
-  resumen.comparado = lib.compararMeses(tabla, ahora, modo, config.persona1);
-  await completar(resumen, { valores, tabla, ahora, modo, principal: config.persona1 });
+  const leido = await leerDelMes(modo, ahora);
+  const resumen = completar(lib.resumenDesdeValores(leido.valores, lib.mesDe(ahora), leido.limites, [], 0, ahora.toISOString()), leido, ahora, modo, perfilMod.config().persona1);
   io.guardarResumen(resumen, `resumen-${modo}`);
-  return resumen;
+  return Object.assign(resumen, { tabla: leido.tabla });
 }
 
 const DIAS_ANIO_CERRADO = 7;
+const VERSION_HISTORICO = 2; // la 2 lleva lo gastado en cada fila; lo guardado con otra se vuelve a leer
 
 // Todas las pestañas de año, para las gráficas. Las de años pasados apenas cambian: se releen una vez por semana, o
 // siempre con «todo».
@@ -388,7 +384,8 @@ async function actualizarHistorico(modo, todo) {
   const ahora = new Date();
   const config = perfilMod.config();
   const nombre = `historico-${modo}`;
-  const anterior = ((await io.leerResumen(nombre)) || {}).hojas || {};
+  const guardado = (await io.leerResumen(nombre)) || {};
+  const anterior = (guardado.version === VERSION_HISTORICO && guardado.hojas) || {};
   const anios = lib.hojasPorAnio(await graph.leerNombresHojas(), config, modo);
   const hojas = {};
   for (const a of Object.keys(anios)) if (Number(a) > ahora.getFullYear() + 1) delete anios[a]; // más allá, la previsión no dice nada
@@ -400,7 +397,7 @@ async function actualizarHistorico(modo, todo) {
     hojas[h] = vale && !todo ? x
       : Object.assign({ leido: ahora.toISOString() }, lib.serieDeHoja(await graph.leerHoja(h, "A1:N60"), anio));
   })));
-  const historico = { version: 1, generado: ahora.toISOString(), anios, hojas, objetivo: await objetivo };
+  const historico = { version: VERSION_HISTORICO, generado: ahora.toISOString(), anios, hojas, objetivo: await objetivo };
   io.guardarResumen(historico, nombre);
   if (modo === perfilMod.perfil().modo) await guardarPrevision(lib.unirHistorico(historico), lib.mesDe(ahora));
   return historico;

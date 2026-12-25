@@ -171,6 +171,14 @@ async function tokenAcceso() {
     }
   }
   if (!haySesion()) throw new SinSesion("Sin sesión");
+  renovando = renovando || renovar().finally(() => { renovando = null; });
+  return renovando;
+}
+
+// Una sola renovación aunque la pidan varias lecturas a la vez: cada una gasta el permiso de la anterior.
+let renovando = null;
+
+async function renovar() {
   const t = await postForm(`${AUTH}/token`, {
     grant_type: "refresh_token", client_id: CLIENT_ID, scope: alcance(), refresh_token: Keychain.get(K_REFRESH),
   });

@@ -151,4 +151,5 @@ async function main() {
 }
 
 await main();
+ui.volver();
 Script.complete();

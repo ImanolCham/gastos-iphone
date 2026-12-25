@@ -97,8 +97,10 @@ async function main() {
       : "crea su automatización: está en el paso 4 de la guía.") + " Si al pagar ya te pregunta, no lo añadas: cada pago se apuntaría dos veces.";
     ok.addAction("Añadir el atajo de los pagos");
   }
-  if ((await ok.presentAlert()) === 1) Safari.open(atajo);
+  if ((await ok.presentAlert()) !== 1) return false;
+  Safari.open(atajo);
+  return true;
 }
 
-await main();
+if (!(await main())) ui.volver();
 Script.complete();

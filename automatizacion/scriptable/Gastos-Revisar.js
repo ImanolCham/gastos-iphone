@@ -109,23 +109,10 @@ async function marcarVarios(pagos) {
   return aceptado ? pagos.filter((p) => marcados.has(p.id)) : [];
 }
 
-// El pago sin las marcas del registro automático.
-function limpiar(p) {
-  const base = Object.assign({}, p);
-  for (const campo of ["provisional", "automatico", "correccion"]) delete base[campo];
-  return base;
-}
-
-// Con «correccion», el envío sobrescribe su fila del Excel aunque ya estuviera enviado.
-function guardar(pago, ahora) {
-  pago.correccion = ahora.toISOString();
-  io.guardarPago(pago, false);
-}
-
 async function eliminarVarios(pagos, tabla, ahora) {
   const elegidos = await marcarVarios(pagos);
   if (!elegidos.length) return;
-  for (const p of elegidos) guardar(lib.eliminar(limpiar(p)), ahora);
+  for (const p of elegidos) ui.corregir(lib.eliminar(ui.limpiar(p)), ahora);
   await ui.programarRecordatorio(lib.pendientesDeClasificar(await io.leerPendientes(null), tabla).length > 0);
   await ui.avisarYEnviar(async (estado) => {
     const n = new Notification();
@@ -180,7 +167,7 @@ async function cambiarImporte(p) {
 
 // El pago ya cambiado, o null si se cancela.
 async function cambiar(p, accion, reglas) {
-  const base = limpiar(p);
+  const base = ui.limpiar(p);
   if (accion === "eliminar") return lib.eliminar(base);
   if (accion === "importe") return cambiarImporte(base);
   delete base.etiqueta_viaje; // se vuelve a preguntar si sigue siendo un viaje
@@ -191,8 +178,8 @@ async function cambiar(p, accion, reglas) {
 async function repartirEnMeses(p, ahora) {
   const meses = await ui.pedirMeses(`${p.comercio} · ${lib.formatoImporte(p.importe, p.moneda)}`, new Date(p.fecha));
   if (!meses) return;
-  const partes = lib.repartirEnMeses(limpiar(p), meses);
-  guardar(partes[0], ahora);
+  const partes = lib.repartirEnMeses(ui.limpiar(p), meses);
+  ui.corregir(partes[0], ahora);
   for (const parte of partes.slice(1)) io.guardarPago(parte, false);
   await ui.avisarYEnviar((estado) => ui.avisarVarios([partes], estado));
 }
@@ -238,7 +225,7 @@ async function main() {
   if (accion === "meses") return repartirEnMeses(elegido, ahora);
   const pago = await cambiar(elegido, accion, reglas);
   if (!pago) return;
-  guardar(pago, ahora);
+  ui.corregir(pago, ahora);
   if (accion === "clasificar" && pago.origen === "Apple Pay") {
     io.guardarReglas(lib.recordarCategoria(reglas, pago.comercio, pago.categoria));
   }
@@ -247,4 +234,5 @@ async function main() {
 }
 
 await main();
+ui.volver();
 Script.complete();

@@ -45,7 +45,7 @@ function grafica(t, ancho, alto) {
 }
 
 async function construir() {
-  const g = await d.prepararGrafica("Gastos-Dinero");
+  const g = await d.prepararGrafica();
   const t = lib.datosDinero(g.puntos, lib.mesDe(g.ahora), g.desde);
 
   const cabecera = g.w.addStack();

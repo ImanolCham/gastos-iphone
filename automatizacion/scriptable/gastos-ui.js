@@ -260,7 +260,7 @@ async function avisarVarios(grupos, estado) {
 async function avisarYEnviar(avisar) {
   const parado = !graph.haySesion() ? "sin_sesion" : graph.pausa() ? "pausa" : null;
   await avisar(estadoEnvio(parado));
-  if (parado) return false;
+  if (parado || vieneDelPanel()) return false; // el panel se abre ahora mismo y lo envía él
   const { error } = await envio.enviar(true);
   if (error) await avisar(estadoEnvio(error));
   return !error;
@@ -268,6 +268,27 @@ async function avisarYEnviar(avisar) {
 
 function urlRevisar(id) {
   return "scriptable:///run?scriptName=Gastos-Revisar" + (id ? `&id=${encodeURIComponent(id)}` : "");
+}
+
+// Lo que el panel puso en el enlace para volver tal como estaba; null si este script no se ha abierto desde él.
+const vieneDelPanel = () => (args.queryParameters || {}).volver || null;
+
+function volver() {
+  const estado = vieneDelPanel();
+  if (estado) Safari.open(`scriptable:///run?scriptName=Gastos-Panel&en=${encodeURIComponent(estado)}`);
+}
+
+// El pago sin las marcas del registro automático.
+function limpiar(p) {
+  const base = Object.assign({}, p);
+  for (const campo of ["provisional", "automatico", "correccion"]) delete base[campo];
+  return base;
+}
+
+// Con «correccion», el envío sobrescribe su fila del Excel aunque ya estuviera enviado.
+function corregir(pago, ahora) {
+  pago.correccion = ahora.toISOString();
+  io.guardarPago(pago, false);
 }
 
 const HORAS_AVISO_PAUSA = [4, 24, 72];
@@ -320,5 +341,5 @@ async function programarRecordatorio(hayPendientes) {
   await r.schedule().catch(() => {});
 }
 
-module.exports = { programarAvisosPausa, tituloGasto, preguntar, completar, avisar, avisarSinPago, avisarVarios, avisarYEnviar, avisarError, pedirNumero, pedirMeses, ELIMINAR, urlRevisar, programarCierre,
+module.exports = { limpiar, corregir, faltaPestana, limite, programarAvisosPausa, tituloGasto, preguntar, completar, avisar, avisarSinPago, avisarVarios, avisarYEnviar, avisarError, pedirNumero, pedirMeses, ELIMINAR, urlRevisar, volver, programarCierre,
   programarRecordatorio };

@@ -376,4 +376,5 @@ try {
 } catch (e) {
   await decir("No he podido terminar", `${e.message}\n\nVuelve a abrir Gastos-Invertir para ver lo que se ha guardado.`);
 }
+ui.volver();
 Script.complete();

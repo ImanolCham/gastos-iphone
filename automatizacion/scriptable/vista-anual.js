@@ -130,7 +130,7 @@ function vertical(g, t) {
 }
 
 async function construir() {
-  const g = await d.prepararGrafica("Gastos-Anual");
+  const g = await d.prepararGrafica();
   const t = lib.datosAnuales(g.puntos, g.anio, lib.mesDe(g.ahora), g.objetivo);
 
   const cabecera = g.w.addStack();

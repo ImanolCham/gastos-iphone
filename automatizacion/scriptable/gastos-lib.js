@@ -79,6 +79,8 @@ const SIMBOLOS = [["R$", "BRL"], ["CA$", "CAD"], ["C$", "CAD"], ["AU$", "AUD"], 
   ["₾", "GEL"], ["₺", "TRY"], ["₹", "INR"], ["฿", "THB"], ["₪", "ILS"], ["₫", "VND"], ["€", "EUR"], ["£", "GBP"],
   ["¥", "JPY"], ["₩", "KRW"], ["$", "USD"]];
 
+const MONEDAS = [...new Set(["EUR", "USD", "GBP", "JPY", ...SIMBOLOS.map(([, m]) => m)])];
+
 function redondear(n) {
   return Math.round(n * 100) / 100;
 }
@@ -485,6 +487,7 @@ function viajeDeMoneda(moneda, viajes) {
 
 function totalesWidget(resumen, pagos, mes) {
   const r = resumen && resumen.mes === mes ? resumen : null;
+  const ultimo = resumen || {}; // al empezar un mes, hasta que se lee: los límites y el objetivo son los de siempre, no los de fábrica
   const numero = (v) => (v === null || v === undefined ? 0 : Number(v));
   const t = {
     mes, sinResumen: !r, generado: r ? r.generado : null,
@@ -492,12 +495,12 @@ function totalesWidget(resumen, pagos, mes) {
     gastos: r ? numero(r.gastos) : 0,
     sinCategoria: r ? numero(r.sin_categoria) : 0,
     pendientes: 0,
-    ritmo: (r && r.ritmo) || null, objetivo: objetivoAhorro(r && r.objetivo),
+    ritmo: (r && r.ritmo) || null, objetivo: objetivoAhorro(ultimo.objetivo),
     comparado: (r && r.comparado) || null, filas: (r && r.filas) || {}, porEnviar: {}, // por fila del Excel, y por categoría lo que aún no está en él
   };
   for (const b of BARRAS) {
-    const x = r && r[b.clave];
-    t[b.clave] = { gastado: x ? numero(x.gastado) : 0, limite: x && x.limite ? numero(x.limite) : b.limite };
+    const x = ultimo[b.clave] || {};
+    t[b.clave] = { gastado: r ? numero(x.gastado) : 0, limite: x.limite ? numero(x.limite) : b.limite };
   }
   const incluidos = new Set(r ? r.incluidos || [] : []);
   for (const p of fusionarPagos(pagos)) {
@@ -842,6 +845,21 @@ function etiquetaFila(nombre) {
   const t = palabras.map((p) => (p.length <= 3 && !["Y", "A", "E", "O", "DE", "DEL", "LA", "EL", "EN", "LUZ", "REV"].includes(p) ? p : p.toLowerCase())).join(" ");
   return t === "icloud" ? "iCloud" : t.charAt(0).toUpperCase() + t.slice(1);
 }
+
+// De qué filas de un mes sale lo gastado de una barra (la elegida en Gastos-Barras o una de BARRAS). Como en resumenDesdeValores,
+// de cada grupo de nombres vale el primero que esté.
+function filasDeBarra(e, filas) {
+  if (e.fila) return [e.fila];
+  return ((BARRAS.find((b) => b.clave === e.clave) || {}).filas || []).map((k) => FILAS_RESUMEN[k].map(normalizarEtiqueta).find((f) => f in filas)).filter(Boolean);
+}
+
+// { ocio: 120, … }: lo gastado en cada barra de BARRAS según las filas guardadas de un mes.
+function gastadoPorBarra(filas) {
+  return Object.fromEntries(BARRAS.map((b) => [b.clave, filasDeBarra(b, filas).reduce((s, f) => s + filas[f], 0)]));
+}
+
+// ¿Es la fila de una categoría que se apunta pero no cuenta (los viajes, que salen del bote)?
+const esFilaAparte = (fila) => CATEGORIAS_APARTE.some((c) => fila.replace(/^GASTOS? /, "") === normalizarEtiqueta(c));
 
 // Lo que se puede elegir: las barras de siempre y las filas del Excel que no son ya una de ellas.
 function opcionesBarras(valores) {
@@ -1301,7 +1319,7 @@ function hojasPorAnio(nombres, config, modo) {
   return anios;
 }
 
-// { meses: [{ mes, ingresos, gastos, total }], siguiente }: «total» es el dinero al empezar el mes y «siguiente», el del
+// { meses: [{ mes, ingresos, gastos, total, filas }], siguiente }: «total» es el dinero al empezar el mes, «filas», lo gastado en cada fila, y «siguiente», el del
 // enero de después, que cada pestaña lleva en su última columna. El primer año puede no empezar en enero.
 function serieDeHoja(valores, anio) {
   const filas = [["ingresos", "INGRESOS"], ["gastos", "TOTAL GASTO"], ["total", "TOTAL"]].map(([k, t]) => [k, buscarFila(valores, [t])]);
@@ -1318,7 +1336,9 @@ function serieDeHoja(valores, anio) {
       break;
     }
     anterior = n;
-    if (dato.ingresos !== null || dato.gastos !== null || dato.total !== null) meses.push(dato);
+    if (dato.ingresos === null && dato.gastos === null && dato.total === null) continue;
+    dato.filas = resumenDesdeValores(valores, dato.mes, {}, [], 0, "").filas;
+    meses.push(dato);
   }
   return { meses, siguiente };
 }
@@ -1425,7 +1445,7 @@ module.exports = {
   usarFicha, hojaMovimientos, CONFIG_NUEVA, perfilDesde, hojaDe, modoWidget, configDesdeLibro, codificarEnlace, textoCelda, permiteReparto, nombreLimite,
   VERSION, SIN_CATEGORIA, RECHAZADO, INGRESO_EXTRA, CATEGORIAS_CASA, CATEGORIAS_REPARTO, CATEGORIAS_MENU,
   redondear, parseNumero, parseImporte, normalizarComercio, claveRegla, buscarSugerencia, recordarCategoria,
-  esCasa, eliminar, necesitaReparto, esTarjetaTransporte, categoriaAutomatica, faltaImporte, opcionesMenu, opcionesBarra, masUsadas, repartoPorDefecto, repartoDesdeOpcion, calcularPartes,
+  MONEDAS, titular, repartoVale, esCasa, eliminar, necesitaReparto, esTarjetaTransporte, categoriaAutomatica, faltaImporte, opcionesMenu, opcionesBarra, masUsadas, repartoPorDefecto, repartoDesdeOpcion, calcularPartes,
   generarId, mesDe, prefijoMes, construirPago, MAXIMO_MESES, sePuedeRepartir, repartirEnMeses, fusionarPagos, formatoNumero, formatoImporte,
   textoConfirmacion, nombreMes, horaDatos, motivoParada, avisoParada, filasQueFaltan, colorBarra, totalesWidget,
   COLUMNAS, CALCULADAS, NOTA_PROVISIONAL, NOTA_DUPLICADO, NOTA_CAMBIO, NOTA_REVISAR_CAMBIO, NOTA_REVISAR_IMPORTE, NOTA_RECHAZADO,
@@ -1433,7 +1453,7 @@ module.exports = {
   planificarEnvio, filaVacia, idsPorArreglar, normalizarEtiqueta, buscarFila, columnaMes, resumenDesdeValores,
   pendientesDeClasificar, listaRevision, pagoDesdeFila, faltaCategoria, etiquetaRevision,
   AJUSTE_EXTRAS, letraColumna, mesesAjuste, planificarAjusteExtras, NOTA_VA_A,
-  BARRAS, compararMeses, ritmoMes, objetivoAhorro, mesesCerrados, proponerLimites, esCifraFija, vencimientos, pagoFijo, filaQueYaCuenta, leerEntrada, entradaVacia, gastoHablado,
+  BARRAS, CATEGORIAS_APARTE, filasDeBarra, gastadoPorBarra, esFilaAparte, parteDe, compararMeses, ritmoMes, objetivoAhorro, mesesCerrados, proponerLimites, esCifraFija, vencimientos, pagoFijo, filaQueYaCuenta, leerEntrada, entradaVacia, gastoHablado,
   categoriaHablada, copiaCaducada, avisoCopia, copiasSobrantes, nombreCopia, esCopia, MAXIMO_BARRAS, filasDeGasto, etiquetaFila, opcionesBarras, barrasVisibles, PARTIDAS_VIAJE, viajeDeMoneda,
   repartoRecordado, recordarReparto, etiquetaReparto, avisoLimite, avisoCierre, textoCierre, mesAnterior,
   filasSinFormulas, hojasPorAnio, serieDeHoja, unirHistorico, datosAnuales, datosDinero, marcasEje, etiquetasEje, formatoCorto, formatoMiles, formatoSigno, mesCorto, parametroGrafica,

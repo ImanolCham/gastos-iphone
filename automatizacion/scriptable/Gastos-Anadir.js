@@ -36,7 +36,7 @@ async function pedirGasto(escrito, anterior, directas) {
   for (;;) {
     const a = new Alert();
     a.title = "Añadir gasto";
-    a.message = directas.length ? "Devoluciones, otra moneda o varios meses: toca la parte de arriba del widget."
+    a.message = directas.length ? "Devoluciones, otra moneda o varios meses: toca las cifras de arriba del widget."
       : `${anterior ? `✓ ${ui.tituloGasto(anterior)}. Ahora, el siguiente.\n` : ""}Negativo si es una devolución. Añade USD, JPY… si no son euros.`;
     const importe = a.addTextField("Importe", escrito.importe);
     if (directas.length) importe.setDecimalPadKeyboard(); // teclas más grandes, pero sin signo menos ni letras
@@ -98,4 +98,5 @@ async function main() {
 }
 
 await main();
+ui.volver();
 Script.complete();

@@ -91,12 +91,15 @@ function tamano() {
   return { alta, grande: alta || config.widgetFamily === "large" || !config.runsInWidget };
 }
 
-// El widget vacío y su tamaño por dentro. script: el que se abre al tocarlo.
-function marco(script) {
+// Abre el panel en esa pestaña, con la persona que enseña el widget (modo; null: la propia).
+const urlPanel = (pestana, modo) => `scriptable:///run?scriptName=Gastos-Panel&en=${encodeURIComponent(JSON.stringify(modo ? { pestana, modo } : { pestana }))}`;
+
+// El widget vacío y su tamaño por dentro. url: lo que se abre al tocarlo.
+function marco(url) {
   const w = new ListWidget();
   w.backgroundColor = FONDO;
   w.setPadding(12, 12, 12, 12);
-  w.url = `scriptable:///run?scriptName=${script}`;
+  w.url = url;
   w.refreshAfterDate = new Date(Date.now() + 60 * 60 * 1000);
   const pantalla = Math.min(Device.screenSize().width, Device.screenSize().height); // el widget crece con ella
   const { grande, alta } = tamano();
@@ -104,7 +107,7 @@ function marco(script) {
 }
 
 // Lo común de las gráficas: qué se pide en Parameter, los datos y el widget con su cabecera. Devuelve null si no hay datos.
-async function prepararGrafica(script) {
+async function prepararGrafica() {
   const CONFIG = perfilMod.config();
   const { anio, desde, modo } = lib.parametroGrafica(CONFIG, args.widgetParameter);
   const suModo = modo || perfilMod.perfil().modo;
@@ -114,7 +117,7 @@ async function prepararGrafica(script) {
   const historico = resumen || (await io.leerResumen(`historico-${suModo}`));
   const generado = historico ? historico.generado : null;
   return {
-    ...marco(script), anio, desde, ahora, puntos: lib.unirHistorico(historico), objetivo: lib.objetivoAhorro(historico && historico.objetivo), aviso: lib.avisoParada(motivo, generado, ahora),
+    ...marco(urlPanel("anio", modo)), anio, desde, ahora, puntos: lib.unirHistorico(historico), objetivo: lib.objetivoAhorro(historico && historico.objetivo), aviso: lib.avisoParada(motivo, generado, ahora),
     quien: modo ? { juntos: " · JUNTOS", persona1: ` · ${CONFIG.persona1.toUpperCase()}`, persona2: ` · ${CONFIG.persona2.toUpperCase()}` }[modo] : "",
     hora: generado ? `act. ${lib.horaDatos(generado, ahora)}` : "sin datos",
   };
@@ -197,4 +200,4 @@ function imagen(pila, dc, ancho, alto) {
   }
 }
 
-module.exports = { TINTA, TENUE, FONDO, GRIS, VERDE, ROJO, AZUL, texto, pastilla, botonActualizar, leerExcel, hayVersionNueva, TIEMPO_RED_MS, TIEMPO_EN_APP_MS, tamano, marco, trazo, discontinua, etiqueta, prepararGrafica, soloToque, mostrar, lienzo, imagen, leyenda };
+module.exports = { TINTA, TENUE, FONDO, GRIS, VERDE, ROJO, AZUL, texto, pastilla, botonActualizar, leerExcel, hayVersionNueva, TIEMPO_RED_MS, TIEMPO_EN_APP_MS, tamano, urlPanel, marco, trazo, discontinua, etiqueta, prepararGrafica, soloToque, mostrar, lienzo, imagen, leyenda };

@@ -66,7 +66,7 @@ function grafica(evolucion, ancho, alto) {
 }
 
 async function construir() {
-  const { w, grande, alta, ancho, alto } = d.marco("Gastos-Invertir");
+  const { w, grande, alta, ancho, alto } = d.marco("scriptable:///run?scriptName=Gastos-Invertir");
   const ahora = new Date();
   const hoy = inv.diaDe(ahora);
   let faltan = false;

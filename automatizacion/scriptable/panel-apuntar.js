@@ -1,0 +1,107 @@
+// panel-apuntar.js — lo que se apunta, corrige o elimina desde el formulario del panel, con las mismas reglas que Gastos-Anadir y Gastos-Revisar.
+const lib = importModule("gastos-lib");
+const io = importModule("gastos-io");
+const ui = importModule("gastos-ui");
+const perfilMod = importModule("gastos-perfil");
+
+// Cómo se reparte, con los nombres del formulario: { opcion, personas, conOtro, miParte }.
+function opcionDe(p) {
+  if (lib.esCasa(p.categoria) && p.personas !== 1) return { opcion: "casa" };
+  if (lib.titular(p, null)) return { opcion: "suyo" };
+  if (p.mi_parte_fija !== null && p.mi_parte_fija !== undefined) return { opcion: "fija", miParte: p.mi_parte_fija };
+  if (!(p.personas > 1)) return { opcion: "todo" };
+  return p.personas === 2 && p.otra_incluida && p.reparto !== "Entre N" ? { opcion: "medias" } : { opcion: "varios", personas: p.personas, conOtro: !!p.otra_incluida };
+}
+
+// Lo que el formulario necesita saber de cada gasto que se puede tocar.
+function formaDe(p, { reglas, repartos, viajes }) {
+  const pendiente = lib.faltaCategoria(p);
+  const viaje = lib.viajeDeMoneda(p.moneda, viajes);
+  const sugerida = !pendiente ? null : viaje ? "Viajes" : lib.buscarSugerencia(reglas, p.comercio);
+  const recordado = pendiente && !viaje && lib.repartoRecordado(repartos, p.comercio, perfilMod.perfil().otro, sugerida);
+  return { comercio: p.comercio, importe: p.importe || null, moneda: p.moneda || "EUR", categoria: pendiente ? null : p.categoria, sugerida: (recordado && recordado.categoria) || sugerida,
+    reparto: pendiente ? recordado ? opcionDe(recordado) : null : opcionDe(p), partida: p.etiqueta_viaje ? p.etiqueta_viaje.split(" · ").pop() : null, enMeses: pendiente || lib.sePuedeRepartir(p), fecha: lib.fechaLocalIso(new Date(p.fecha)) };
+}
+
+async function formas(revisables) {
+  const [reglas, repartos] = await Promise.all([io.leerReglas(), io.leerRepartos()].map((x) => x.catch(() => ({}))));
+  const { viajes } = perfilMod.config();
+  return Object.fromEntries([...revisables].map(([id, p]) => [id, formaDe(p, { reglas, repartos, viajes })]));
+}
+
+// Lo que hay para elegir. habitual: cómo se reparte más a menudo cada categoría.
+async function opciones() {
+  const { otro } = perfilMod.perfil();
+  const { rapidas = [] } = (await io.leerResumen("rapidas").catch(() => null)) || {};
+  const habitual = {};
+  for (const r of rapidas) if (!habitual[r.categoria] && lib.repartoVale(r, otro)) habitual[r.categoria] = opcionDe(r);
+  return { categorias: lib.CATEGORIAS_MENU, casa: lib.CATEGORIAS_CASA, ingreso: lib.INGRESO_EXTRA, otro, habitual, viajes: perfilMod.config().viajes || {}, partidas: lib.PARTIDAS_VIAJE,
+    monedas: lib.MONEDAS, maximoMeses: lib.MAXIMO_MESES };
+}
+
+function leerImporte(texto, devolucion) {
+  if (!String(texto || "").trim()) throw new Error("Falta el importe.");
+  const importe = Math.abs(lib.redondear(lib.parseNumero(texto)));
+  if (!importe) throw new Error("El importe no puede ser cero.");
+  return devolucion ? -importe : importe;
+}
+
+// El reparto elegido, tal como se guarda; null: el normal de esa categoría.
+function leerReparto(r, categoria, importe) {
+  const { otro } = perfilMod.perfil();
+  if (r.opcion === "casa" || (otro && lib.esCasa(categoria))) return null;
+  if (categoria === lib.INGRESO_EXTRA && r.opcion !== "suyo") return lib.repartoDesdeOpcion("todo");
+  if (r.opcion !== "fija") return lib.repartoDesdeOpcion(r.opcion, { otro, personas: r.personas, otraIncluida: !!otro && r.conOtro });
+  const miParte = leerImporte(r.miParte, importe < 0);
+  if (Math.abs(miParte) > Math.abs(importe)) throw new Error("Tu parte no puede ser más que el total.");
+  return lib.repartoDesdeOpcion("fija", { miParte });
+}
+
+// pedido: lo escrito en el formulario; al corregir (p), solo lo que se ha cambiado. Devuelve los pagos, sin guardarlos: si algo no vale, lanza el motivo.
+async function preparar(pedido, p, ahora) {
+  const cambia = (campo) => !p || pedido[campo] !== undefined;
+  const base = p ? ui.limpiar(p) : lib.construirPago({ id: lib.generarId(ahora, Math.random()), fecha: ahora, importe: null, moneda: pedido.moneda || "EUR", comercio: "", categoria: lib.SIN_CATEGORIA,
+    ...lib.repartoPorDefecto(lib.SIN_CATEGORIA), origen: "Manual" });
+  if (cambia("importe")) base.importe = leerImporte(pedido.importe, pedido.devolucion);
+  if (!base.importe) throw new Error("Falta el importe.");
+  if (cambia("comercio")) base.comercio = String(pedido.comercio || "").trim() || base.comercio;
+  let pago = base;
+  if (cambia("categoria") || cambia("reparto") || cambia("partida")) {
+    const categoria = pedido.categoria || base.categoria;
+    if (categoria === lib.SIN_CATEGORIA || ![...lib.CATEGORIAS_MENU, lib.INGRESO_EXTRA, p && p.categoria].includes(categoria)) throw new Error("Elige una categoría.");
+    const reparto = pedido.reparto ? leerReparto(pedido.reparto, categoria, base.importe) : lib.esCasa(categoria) && !lib.esCasa(base.categoria) ? null
+      : { reparto: base.reparto, personas: base.personas, otra_incluida: base.otra_incluida, mi_parte_fija: base.mi_parte_fija };
+    const viaje = categoria === "Viajes" && lib.viajeDeMoneda(base.moneda, perfilMod.config().viajes);
+    const partida = pedido.partida || (base.etiqueta_viaje || "").split(" · ").pop();
+    if (viaje && !partida) throw new Error("Elige la partida del viaje.");
+    if (viaje || categoria !== base.categoria) delete base.etiqueta_viaje;
+    pago = { base, eleccion: { categoria, reparto }, etiqueta: viaje ? `${viaje} · ${partida}` : null };
+  }
+  const meses = Number(pedido.meses) || 1;
+  if (meses > 1) {
+    if (base.moneda !== "EUR") throw new Error("Solo se reparten en varios meses los gastos en euros.");
+    const f = new Date(base.fecha);
+    const anio = new Date(f.getFullYear(), f.getMonth() + meses - 1, 1).getFullYear();
+    if (await ui.faltaPestana(anio)) throw new Error(`Tu Excel aún no tiene la pestaña de ${anio}. Elige menos meses.`);
+  }
+  if (pago !== base) pago = await ui.completar(pago.base, pago.eleccion, pago.etiqueta);
+  if (!pago.comercio) pago.comercio = pago.categoria;
+  return meses > 1 ? lib.repartirEnMeses(pago, meses) : [pago];
+}
+
+// Guarda en el iPhone lo del formulario. p: el gasto de antes, tal como está ahora; null si es nuevo. Devuelve lo que se dice en la página.
+async function guardar(pedido, p, ahora) {
+  const { otro } = perfilMod.perfil();
+  const partes = pedido.eliminar ? [lib.eliminar(ui.limpiar(p))] : await preparar(pedido, p, ahora);
+  const [pago] = partes;
+  if (p) ui.corregir(pago, ahora);
+  else io.guardarPago(pago, false);
+  for (const parte of partes.slice(1)) io.guardarPago(parte, false);
+  if (pago.origen === "Apple Pay" && !pago.eliminado && pedido.categoria) io.guardarReglas(lib.recordarCategoria(await io.leerReglas(), pago.comercio, pago.categoria));
+  if (pago.eliminado) return `${ui.tituloGasto(pago)} · eliminado`;
+  const limite = await ui.limite(pago);
+  const enMeses = partes.length > 1 ? `, durante ${partes.length} meses` : "";
+  return `${lib.textoConfirmacion(pago, otro)}${enMeses}${limite ? `. ${limite}` : ""}`;
+}
+
+module.exports = { guardar, formas, opciones };

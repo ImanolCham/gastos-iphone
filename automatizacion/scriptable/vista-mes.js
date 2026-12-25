@@ -201,26 +201,36 @@ async function enLinea(ahora, delMes) {
   return envio.actualizarResumen();
 }
 
-async function datosDe(modo, ahora) {
-  const { resumen, motivo } = await leerExcel(envio.actualizarResumenDe(modo));
+async function datosDe(modo, ahora, limite) {
+  const { resumen, motivo } = await leerExcel(envio.actualizarResumenDe(modo), limite);
   const t = lib.totalesWidget(resumen || (await io.leerResumen(`resumen-${modo}`)), [], lib.mesDe(ahora));
-  return Object.assign(t, { aviso: lib.avisoParada(motivo, t.generado, ahora) });
+  return Object.assign(t, { aviso: lib.avisoParada(motivo, t.generado, ahora), tabla: resumen && resumen.tabla });
 }
 
-async function datos(ahora) {
+// modo: null para la pestaña propia. tabla: Movimientos tal como se acaba de leer; sin ella, no se ha podido.
+// despues: lista donde dejar lo que no hace falta para enseñar el mes; sin ella, se espera.
+async function datos(ahora, modo = MODO, limite = d.TIEMPO_RED_MS, despues = null) {
   await envio.apuntarFijos(ahora).catch(() => {});
-  if (MODO) return datosDe(MODO, ahora);
+  if (modo) return datosDe(modo, ahora, limite);
   const delMes = await io.leerPendientes(lib.prefijoMes(ahora));
-  const { resumen, motivo } = await leerExcel(enLinea(ahora, delMes));
+  const { resumen, motivo } = await leerExcel(enLinea(ahora, delMes), limite);
   // Lo ya enviado como definitivo no es pendiente aunque no esté en el Excel: si falta, es que se borró a propósito.
   const enviados = await leerEnviados();
   const pagos = delMes.filter((p) => !lib.esFinal(enviados[p.id]));
   const t = lib.totalesWidget(resumen || (await io.leerResumen()), pagos, lib.mesDe(ahora));
-  if (resumen) {
+  const luego = async () => {
+    if (!resumen) return;
     await ui.programarCierre(t, ahora).catch(() => {}); // sin permiso de avisos, el widget sale igual
     await leerExcel(envio.copiaSemanal(ahora), TIEMPO_COPIA_MS); // si falla o tarda, se reintenta otro rato
-  }
-  return Object.assign(t, { aviso: lib.avisoParada(motivo, t.generado, ahora) });
+  };
+  if (despues) despues.push(luego);
+  else await luego();
+  return Object.assign(t, { aviso: lib.avisoParada(motivo, t.generado, ahora), tabla: resumen && resumen.tabla });
+}
+
+// Lo mismo con lo último guardado, ya leído del iPhone.
+function guardados(ahora, modo, { resumen, pagos, enviados }) {
+  return lib.totalesWidget(resumen, modo ? [] : pagos.filter((p) => !lib.esFinal(enviados[p.id])), lib.mesDe(ahora));
 }
 
 async function construir() {
@@ -234,7 +244,9 @@ async function construir() {
 
   const cabecera = w.addStack();
   cabecera.centerAlignContent();
-  texto(cabecera, lib.nombreMes(t.mes) + (MODO ? SUFIJO[MODO] : ""), 13, TINTA, true);
+  const nombre = cabecera.addStack(); // en el mediano y los grandes, tocar el nombre del mes abre el panel; el resto, apuntar un gasto
+  nombre.url = d.urlPanel("mes", MODO);
+  texto(nombre, `${lib.nombreMes(t.mes)}${MODO ? SUFIJO[MODO] : ""} ›`, 13, TINTA, true);
   cabecera.addSpacer();
   botonActualizar(cabecera, t.sinResumen ? "sin datos" : `act. ${lib.horaDatos(t.generado, ahora)}`);
   w.addSpacer(8);
@@ -289,4 +301,4 @@ function pie(w, t, nueva, grande) {
   return w;
 }
 
-module.exports = { construir };
+module.exports = { construir, datos, guardados };

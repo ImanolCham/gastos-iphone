@@ -1,0 +1,194 @@
+// panel-formulario.js — la pantalla del panel para apuntar, corregir y clasificar. formulario() viaja como texto dentro del HTML, junto a pagina().
+const ESTILO = `
+.form header{gap:8px;padding-left:8px}.form header h1{text-align:center;font-size:17px}.form header button,.form header a{padding:0 10px;font-size:16px;color:var(--azul)}.form header .guardar{font-weight:700}
+.form main{padding-bottom:calc(env(safe-area-inset-bottom) + 96px)}.cuanto{display:flex;align-items:baseline;justify-content:center;gap:6px;font-size:40px;font-weight:700}.cuanto input{max-width:75%;text-align:right;font-size:40px;font-weight:700}
+.form input,.form select{font-family:inherit;color:inherit;background:none;border:0;border-radius:0;outline:0;padding:0;margin:0;min-width:0}.form .que{display:block;width:100%;min-height:44px;font-size:17px;text-align:center;border-top:1px solid var(--linea);margin-top:8px;padding-top:4px}.form ::placeholder{color:var(--tenue);opacity:.7}
+.opc{display:grid;grid-template-columns:1fr 1fr;gap:8px}.opc button{min-width:0;min-height:46px;padding:4px 6px;border-radius:14px;background:var(--pista);font-size:15px;line-height:1.2;text-align:center}.opc:not(.cat) button:last-child:nth-child(odd){grid-column:1/-1}
+.cat{grid-template-columns:repeat(3,minmax(0,1fr))}.cat button{min-height:68px;font-size:13px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px}.cat svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.pie{position:fixed;left:0;right:0;bottom:0;z-index:2;padding:14px 12px calc(env(safe-area-inset-bottom) + 10px);background:linear-gradient(transparent,var(--fondo) 14px)}.form .pie a{display:flex;align-items:center;justify-content:center;max-width:536px;min-height:52px;margin:auto;border-radius:16px;background:var(--accion);color:#fff;font-size:17px;font-weight:700}
+.opc .si{background:var(--tinta);color:var(--hoja);font-weight:600}
+.ajuste{display:flex;align-items:center;gap:10px;min-height:48px;font-size:15px;width:100%;border-top:1px solid var(--linea)}.ajuste:first-of-type{border:0}.ajuste>:first-child{flex:1}.ajuste input,.ajuste select{font-size:17px;font-weight:600;text-align:right;min-height:44px}.ajuste input{width:6em}.ajuste .paso{margin:6px 0;min-width:44px;min-height:44px;border-radius:12px;background:var(--pista);text-align:center;font-size:20px}.ajuste .paso+b{min-width:24px;text-align:center}
+.tic{width:50px;height:30px;border-radius:15px;padding:2px;background:var(--apagado)}.tic::before{content:"";display:block;width:26px;height:26px;border-radius:13px;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3)}.tic.si{background:var(--verde)}.tic.si::before{margin-left:20px}.partido:empty{display:none}.partido{margin:10px 0 0;font-size:15px;font-weight:600;min-height:21px;font-variant-numeric:tabular-nums}
+.fallo{background:var(--rojo);color:#fff}.quitar{display:block;width:100%;min-height:48px;text-align:center;color:var(--mal);font-weight:600}a.quitar{display:flex;align-items:center;justify-content:center;border-radius:14px;background:var(--rojo);color:#fff}
+`;
+
+// Se ejecuta dentro de la página: solo puede usar lo que recibe y parseNumero, formatoNumero (gastos-lib).
+function formulario({ h, justo, datos, pintar, linea }) {
+  let f = null; // lo escrito
+  let lista = false; // la de los que no tienen categoría
+  let numero = 0;
+  let arriba = 0; // por dónde iba la página al abrirlo
+  const hay = () => datos().apuntar;
+  const sinCategoria = () => Object.entries(datos().formas).filter(([, p]) => !p.categoria);
+  const esCasa = () => !!hay().otro && hay().casa.includes(f.categoria);
+  const esIngreso = () => f.categoria === hay().ingreso;
+  const viaje = () => (f.categoria === "Viajes" && hay().viajes[f.moneda]) || null;
+  const opcion = () => (esCasa() ? "casa" : esIngreso() && f.opcion !== "suyo" ? "todo" : f.opcion);
+  const valor = (texto) => { try { return Math.abs(parseNumero(texto)); } catch (e) { return null; } };
+  const cifra = (n) => (f.moneda === "EUR" ? justo(n) : `${formatoNumero(n, Math.abs(n % 1) < 0.005 ? 0 : 2)}\u00a0${f.moneda}`);
+  const ancho = (texto) => `${Math.max(1, texto.length) * 0.62 + 0.15}em`; // el del texto, para que quede centrado con su €
+  const deTexto = (n) => (n ? formatoNumero(Math.abs(n), Math.abs(n % 1) < 0.005 ? 0 : 2) : "");
+
+  function lo() {
+    const o = opcion();
+    return { importe: f.importe, devolucion: f.devolucion, comercio: f.comercio, moneda: f.moneda, categoria: f.categoria,
+      reparto: Object.assign({ opcion: o }, o === "varios" ? { personas: f.personas, conOtro: !!hay().otro && f.conOtro } : o === "fija" ? { miParte: f.miParte } : {}), partida: viaje() ? f.partida : null, meses: f.meses };
+  }
+
+  const ponerReparto = (r) => { f.opcion = r.opcion === "casa" ? "todo" : r.opcion; if (r.opcion === "varios") Object.assign(f, { personas: r.personas, conOtro: r.conOtro }); if (r.opcion === "fija") f.miParte = deTexto(r.miParte); };
+  function ponerCategoria(c) {
+    f.categoria = c;
+    if (!f.tocado) ponerReparto(hay().habitual[c] || { opcion: "todo" });
+  }
+
+  function abrir(id) {
+    if (!f && !lista) arriba = window.scrollY;
+    const p = id ? datos().formas[id] : { comercio: "", importe: null, moneda: "EUR", categoria: null, sugerida: null, reparto: null, partida: null, enMeses: true };
+    if (!p) return;
+    f = { n: ++numero, id: id || null, pendiente: !!id && !p.categoria, fecha: p.fecha, importe: deTexto(p.importe), devolucion: p.importe < 0, comercio: p.comercio, moneda: p.moneda, categoria: p.categoria, opcion: "todo", personas: 3, conOtro: true, miParte: "", partida: p.partida,
+      meses: 1, enMeses: p.enMeses, tocado: false, mas: p.importe < 0, borrar: false, guardando: false, error: null };
+    if (p.reparto && p.categoria) ponerReparto(p.reparto);
+    f.tocado = !!p.categoria && f.opcion !== "todo";
+    f.antes = Object.assign(lo(), p.categoria ? {} : { categoria: null, reparto: null });
+    if (!p.categoria && p.sugerida) {
+      ponerCategoria(p.sugerida);
+      if (p.reparto) ponerReparto(p.reparto);
+    }
+    pintar();
+    window.scrollTo(0, 0);
+    const campo = !f.importe && document.getElementById("f-importe");
+    if (campo) campo.focus();
+  }
+
+  function cerrar() {
+    f = null;
+    lista = false;
+    pintar();
+    window.scrollTo(0, arriba);
+  }
+
+  function revisar() {
+    const pendientes = sinCategoria();
+    if (pendientes.length === 1) return abrir(pendientes[0][0]);
+    arriba = window.scrollY;
+    lista = true;
+    pintar();
+    window.scrollTo(0, 0);
+  }
+
+  // Lo que toca a cada uno, con lo que se va escribiendo.
+  function partes() {
+    const total = valor(f.importe);
+    if (!total || esIngreso()) return "";
+    const s = f.devolucion ? -1 : 1;
+    const { otro } = hay();
+    const o = opcion();
+    if (o === "casa") return `De la casa, mitad cada uno: ${cifra((s * total) / 2)}`;
+    if (o === "suyo") return `${otro} ${cifra(s * total)}`;
+    if (o === "todo") return "";
+    const mia = o === "medias" ? total / 2 : o === "varios" ? total / f.personas : valor(f.miParte);
+    if (mia === null) return "";
+    return `Tú ${cifra(s * mia)}${otro && (o === "medias" || (o === "varios" && f.conOtro)) ? ` · ${otro} ${cifra(s * mia)}` : ""}`;
+  }
+
+  const opciones = (que, pares, elegida) => h`<div class="opc">${pares.map(([v, t]) => h`<button data-ir="f.${que}:${v}" class="${v === elegida ? "si" : ""}" aria-pressed="${String(v === elegida)}">${t}</button>`)}</div>`;
+  // Un dibujo por categoría; las que no son de siempre (un Excel adaptado) llevan una etiqueta.
+  const DIBUJOS = {
+    "Compra comida": "M3 5h2.5l2 10h10l2-7.5H6.2M9 19.5h.01M16 19.5h.01", "Limpieza": "M12 3.5c3 4 5.5 6.6 5.5 10a5.5 5.5 0 0 1-11 0c0-3.4 2.5-6 5.5-10z", "Cosas de la casa": "M4 11l8-7 8 7M6 9.5V20h12V9.5M10 20v-5h4v5",
+    "Ocio": "M5.5 4.5h13L12 12.5zM12 12.5v7M8.5 19.5h7", "Extras": "M12 4l2.3 5.2 5.7.6-4.3 3.8 1.2 5.6-4.9-2.9-4.9 2.9 1.2-5.6L4 9.8l5.7-.6z", "Viajes": "M4 8h16v11H4zM9 8V5h6v3M8.5 8v11M15.5 8v11",
+    "Gasolina": "M5 20V5h8v15M3.5 20h11M7.5 8.5h3M13 11h2.5v5.5a1.5 1.5 0 0 0 3 0V9L16 6.5", "Transporte": "M5 5h14v12H5zM5 11.5h14M8 17v2.5M16 17v2.5M8.5 14.3h.01M15.5 14.3h.01", "Ropa": "M9 4L4 6.5 5.5 11 8 10v10h8V10l2.5 1L20 6.5 15 4a3 3 0 0 1-6 0z",
+    "Cuidado personal": "M12 19.5C5 15 4 11.5 4 9a4 4 0 0 1 8-1 4 4 0 0 1 8 1c0 2.5-1 6-8 10.5z", "Peluquería": "M8.2 7.8L19 19M8.2 16.2L19 5M6 8.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM6 20.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z",
+  };
+  const dibujo = (c) => DIBUJOS[c] || (c === hay().ingreso ? "M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19.5h14" : "M4 4h7.5l8.5 8.5-7.5 7.5L4 11.5zM8 8h.01");
+  const casillas = (todas) => h`<div class="opc cat">${todas.map((c) => h`<button data-ir="f.categoria:${c}" class="${c === f.categoria ? "si" : ""}" aria-pressed="${String(c === f.categoria)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${dibujo(c)}"/></svg><span>${c}</span></button>`)}</div>`;
+  const tic = (que, texto, puesto) => h`<button class="ajuste" data-ir="f.${que}:" role="checkbox" aria-checked="${String(puesto)}"><span>${texto}</span><span class="tic ${puesto ? "si" : ""}"></span></button>`;
+
+  function ver(aviso) {
+    if (lista && !f) {
+      return h`<div class="form"><header><button data-ir="f.cerrar:">Cerrar</button><h1>Sin categoría</h1><span style="width:64px"></span></header><main>${aviso}<section class="hoja">${sinCategoria().length ? sinCategoria().map(([id, p]) => linea(id, p)) : h`<p class="q">No queda ninguno.</p>`}</section></main></div>`;
+    }
+    const { otro, categorias, ingreso, viajes, partidas, monedas, maximoMeses } = hay();
+    const todas = categorias.concat(!f.id || f.categoria === ingreso ? [ingreso] : []);
+    const o = opcion();
+    const repartos = esIngreso() ? (otro ? [["todo", "Mío"], ["suyo", `De ${otro}`]] : [])
+      : [["todo", "Todo mío"], ...(otro ? [["medias", `A medias con ${otro}`], ["suyo", `Todo de ${otro}`]] : []), ["varios", "Entre varios"], ["fija", "Pongo mi parte"]];
+    return h`<div class="form"><header><button data-ir="f.cerrar:">Cancelar</button><h1>${!f.id ? "Nuevo gasto" : f.pendiente ? "¿Qué es?" : "Corregir gasto"}</h1><a class="guardar" id="f-guardar" href="#" data-pide="guardar">${f.guardando ? "Guardando…" : f.id ? "Guardar" : "Apuntar"}</a></header>
+      <main>${f.error ? h`<div class="aviso fallo" role="alert">${f.error}</div>` : ""}
+      <section class="hoja"><label class="cuanto"><input id="f-importe" data-campo="importe" inputmode="decimal" autocomplete="off" placeholder="0" aria-label="Importe" style="width:${ancho(f.importe)}" value="${f.importe}"><span>${f.moneda === "EUR" ? "€" : f.moneda}</span></label>
+        <input class="que" data-campo="comercio" autocomplete="off" placeholder="Qué es (opcional)" aria-label="Qué es" value="${f.comercio}">${f.devolucion ? h`<small style="text-align:center">Devolución: se resta</small>` : ""}</section>
+      <section class="hoja"><h2>Categoría</h2>${casillas(todas)}
+        ${viaje() ? h`<h2 style="margin-top:16px">${viaje()}: ¿qué partida?</h2>${opciones("partida", partidas.map((c) => [c, c]), f.partida)}` : ""}</section>
+      ${f.categoria && (o === "casa" || repartos.length) ? h`<section class="hoja"><h2>${esIngreso() ? "De quién es" : "Cómo se reparte"}</h2>${o === "casa" ? "" : opciones("opcion", repartos, o)}
+        ${o === "varios" ? h`<div style="height:8px"></div><div class="ajuste"><span>Cuántos sois contigo</span><button class="paso" data-ir="f.personas:-1" aria-label="Uno menos">−</button><b>${f.personas}</b><button class="paso" data-ir="f.personas:1" aria-label="Uno más">+</button></div>${otro ? tic("conOtro", `${otro} está entre ellos`, f.conOtro) : ""}` : ""}
+        ${o === "fija" ? h`<div style="height:8px"></div><label class="ajuste"><span>Tu parte</span><input data-campo="miParte" inputmode="decimal" autocomplete="off" placeholder="0" value="${f.miParte}"></label>` : ""}
+        <p class="partido" id="f-partes" style="${o === "casa" ? "margin:0" : ""}">${partes() || (o === "casa" ? "De la casa, mitad cada uno" : "")}</p></section>` : ""}
+      ${f.mas ? h`<section class="hoja">${tic("devolucion", "Es una devolución", f.devolucion)}
+        ${f.id ? "" : h`<label class="ajuste"><span>Moneda</span><select data-campo="moneda">${monedas.map((m) => h`<option ${m === f.moneda ? "selected" : ""}>${m}</option>`)}</select></label>`}
+        ${f.enMeses && f.moneda === "EUR" ? h`<label class="ajuste"><span>Repartir en varios meses</span><select data-campo="meses">${Array.from({ length: maximoMeses }, (_, i) => h`<option value="${i + 1}" ${f.meses === i + 1 ? "selected" : ""}>${i ? `${i + 1} meses` : "No"}</option>`)}</select></label>` : ""}</section>`
+        : h`<button class="boton" data-ir="f.mas:" style="padding:0 6px">Devolución${f.id ? "" : ", otra moneda"}${f.enMeses && f.moneda === "EUR" ? ", varios meses" : ""} ›</button>`}
+      ${!f.id ? "" : f.borrar ? h`<section class="hoja"><p style="margin:0 0 12px">¿Eliminar este gasto? Se borrará de tu Excel y dejará de contar.</p><a class="quitar" href="#" data-pide="eliminar">Eliminar</a><button class="quitar" style="color:inherit" data-ir="f.borrar:">No, dejarlo</button></section>` : h`<button class="quitar" data-ir="f.borrar:">Eliminar gasto</button>`}</main><div class="pie"><a id="f-guardar2" href="#" data-pide="guardar">${f.guardando ? "Guardando…" : f.id ? "Guardar" : "Apuntar"}</a></div></div>`;
+  }
+
+  const TOCAR = {
+    cerrar, mas: () => { f.mas = true; }, borrar: () => { f.borrar = !f.borrar; }, devolucion: () => { f.devolucion = !f.devolucion; }, conOtro: () => { f.conOtro = !f.conOtro; },
+    categoria: ponerCategoria, partida: (v) => { f.partida = v; }, opcion: (v) => { f.opcion = v; f.tocado = true; }, personas: (v) => { f.personas = Math.max(2, Math.min(30, f.personas + Number(v))); f.tocado = true; },
+  };
+  function tocar(que, v) {
+    if (que === "cerrar") return cerrar();
+    f.error = null;
+    TOCAR[que](v);
+    pintar();
+  }
+
+  function escribir(campo, v) {
+    if (!f) return;
+    f[campo] = campo === "meses" ? Number(v) : v;
+    if (campo === "moneda") {
+      if (hay().viajes[v] && !f.categoria && hay().categorias.includes("Viajes")) ponerCategoria("Viajes");
+      if (v !== "EUR") f.meses = 1;
+      pintar();
+    }
+    const importe = campo === "importe" && document.getElementById("f-importe");
+    if (importe) importe.style.width = ancho(v);
+    const donde = document.getElementById("f-partes");
+    if (donde) donde.textContent = partes();
+  }
+
+  const falta = (texto) => { f.error = texto; f.guardando = false; pintar(); window.scrollTo(0, 0); };
+
+  // Lo que se pide al script, o null si no se puede o no hace falta. Al corregir solo va lo que se ha cambiado.
+  function pedir(que) {
+    if (!f || f.guardando) return null;
+    let pedido = { n: f.n };
+    if (que === "guardar") {
+      const todo = lo();
+      if (!valor(f.importe)) return falta("Falta el importe."), null;
+      if (!f.categoria) return falta("Elige una categoría."), null;
+      if (viaje() && !f.partida) return falta("Elige la partida del viaje."), null;
+      if (opcion() === "fija" && valor(f.miParte) === null) return falta("Falta tu parte."), null;
+      if (f.id) {
+        const cambia = Object.keys(todo).filter((k) => JSON.stringify(todo[k]) !== JSON.stringify(f.antes[k]));
+        if (!cambia.length) return cerrar(), null;
+        if (cambia.includes("importe") || cambia.includes("devolucion")) cambia.push("importe", "devolucion"); // van juntos: el signo es del importe
+        pedido = Object.assign(pedido, { id: f.id }, Object.fromEntries(Object.keys(todo).filter((k) => cambia.includes(k)).map((k) => [k, todo[k]])));
+      } else Object.assign(pedido, todo);
+    } else pedido.id = f.id;
+    f.guardando = true;
+    for (const id of ["f-guardar", "f-guardar2"]) { // sin repintar: el enlace que se está pulsando tiene que seguir ahí
+      const boton = document.getElementById(id);
+      if (boton) boton.textContent = "Guardando…";
+    }
+    return `gastos-panel://${que}/${encodeURIComponent(JSON.stringify(pedido))}`;
+  }
+
+  // Ya está guardado: se cierra. Si venía de la lista y quedan más, se vuelve a ella.
+  function guardado(n) {
+    if (!f || f.n !== n) return false;
+    f = null;
+    lista = lista && sinCategoria().length > 0;
+    return true;
+  }
+
+  return { abierto: () => !!f || lista, escribiendo: () => !!f, ver, abrir, revisar, subir: () => window.scrollTo(0, lista ? 0 : arriba), tocar, escribir, pedir, guardado, fallo: (texto) => { if (f) falta(texto); } };
+}
+module.exports = { ESTILO, formulario };
