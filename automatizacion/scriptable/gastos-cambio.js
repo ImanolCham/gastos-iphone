@@ -1,6 +1,8 @@
 // gastos-cambio.js — pausar los gastos y cambiar de Excel sin perder ningún apunte, sin pantallas. Lo usan el panel y Gastos-Pausa.
 const lib = importModule("gastos-lib");
 const inv = importModule("gastos-fondos");
+const botes = importModule("gastos-botes");
+const patrimonio = importModule("gastos-patrimonio");
 const io = importModule("gastos-io");
 const graph = importModule("gastos-graph");
 const envio = importModule("gastos-envio");
@@ -13,29 +15,34 @@ const MINUTOS_MARGEN = 2; // OneDrive puede tardar en guardar lo último que se 
 // Los otros Excel de su OneDrive, los últimos tocados primero.
 async function libros() {
   const actual = graph.baseLibro();
-  const otros = (await graph.buscarLibros("")).filter((l) => l.direccion !== actual).sort((a, b) => b.modificado.localeCompare(a.modificado)).slice(0, MAXIMO_LIBROS);
+  const otros = (await graph.buscarLibros("")).filter((l) => !graph.esElMismo(l.direccion, actual)).sort((a, b) => b.modificado.localeCompare(a.modificado)).slice(0, MAXIMO_LIBROS);
   if (!otros.length) throw new Error("No encuentro otro Excel en tu OneDrive. Si lo acabas de subir, espera un minuto.");
   return otros;
 }
 
-const deInversion = async () => {
+// Las filas de una de las tablas que crea el iPhone; ninguna si el Excel no la tiene.
+const deTabla = async (tabla) => {
   try {
-    return (await graph.leerCuerpo(inv.TABLAS.movimientos)).valores.filter((f) => f.some((v) => v !== ""));
+    return (await graph.leerCuerpo(tabla)).valores.filter((f) => f.some((v) => v !== ""));
   } catch (e) {
     if (e.codigo === "sinTabla") return [];
     throw e;
   }
 };
 
-// Lo que no se puede perder del Excel elegido: los gastos y los movimientos de las inversiones, tal como están escritos.
+// Lo que no se puede perder del Excel elegido: los gastos, los movimientos de las inversiones, los botes y el patrimonio, tal como están escritos.
 async function leerApuntes() {
   const gastos = (await graph.leerTabla()).filter((f) => !lib.filaVacia(f))
     .map((f) => [f.id, f.fecha, f.comercio, f.categoria, f.importe, f.reparto, f.personas, f.incluida, f.fija, f.moneda, f.importeOriginal, f.quien]);
-  return { gastos, inversiones: await deInversion() };
+  const deBotes = [botes, botes.de("persona2")]; // los de cada persona
+  const juntar = async (cual) => (await Promise.all(deBotes.map((b) => deTabla(b.T[cual])))).flat();
+  return { gastos, inversiones: (await Promise.all(["persona1", "persona2"].map((q) => deTabla(inv.nombresDe(q).tablas.movimientos)))).flat(), botes: await juntar("apuntes"), patrimonio: await deTabla(patrimonio.TABLA),
+    // Sin «Hay ahora» ni «Apuntado hasta», que cambian solos.
+    listaBotes: (await juntar("lista")).map((f) => [f[0], f[2], f[3], f[4], f[6]]) };
 }
 
-const nombrar = ({ gastos, inversiones }) => gastos.map((f) => `${f[2] || f[3]} · ${typeof f[4] === "number" ? lib.formatoImporte(f[4], "EUR") : f[4]}`).concat(inversiones.map((f) => `${f[1]} · ${f[2]}`));
-const comparar = (a, b) => nombrar({ gastos: lib.filasQueFaltan(a.gastos, b.gastos), inversiones: lib.filasQueFaltan(a.inversiones, b.inversiones) });
+const nombrar = ({ gastos, inversiones, botes: deBotes, patrimonio: suyo, listaBotes }) => listaBotes.map((f) => `El bote «${f[0]}»`).concat( gastos.map((f) => `${f[2] || f[3]} · ${typeof f[4] === "number" ? lib.formatoImporte(f[4], "EUR") : f[4]}`).concat(inversiones.concat(deBotes, suyo).map((f) => `${f[1]} · ${f[2]}`)));
+const comparar = (a, b) => nombrar({ gastos: lib.filasQueFaltan(a.gastos, b.gastos), inversiones: lib.filasQueFaltan(a.inversiones, b.inversiones), botes: lib.filasQueFaltan(a.botes, b.botes), patrimonio: lib.filasQueFaltan(a.patrimonio, b.patrimonio), listaBotes: lib.filasQueFaltan(a.listaBotes, b.listaBotes) });
 
 function lista(nombres) {
   const resto = nombres.length - MAXIMO_FALTAN;
@@ -76,7 +83,9 @@ async function comprobar(direccion) {
 }
 
 async function cambiar({ direccion, config }) {
+  const juntos = await Promise.all([botes, botes.de("persona2")].map((b) => b.llevarJuntos())); // si no se puede leer, no se cambia nada
   graph.fijarLibro(direccion);
+  for (const apuntar of juntos) if (apuntar) apuntar();
   perfilMod.guardarConfig(config);
   io.guardarResumen({}, "copia"); // la copia semanal empieza de cero con el nuevo
   // Los años cerrados se guardan una semana: los del otro Excel hay que leerlos otra vez.

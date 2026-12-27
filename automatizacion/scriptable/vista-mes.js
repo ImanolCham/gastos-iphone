@@ -200,16 +200,17 @@ async function enLinea(ahora, delMes, l) {
   // También el mes pasado: sus gastos se pueden cambiar desde «Revisar pagos».
   const anterior = await io.leerPendientes(lib.prefijoMes(new Date(ahora.getFullYear(), ahora.getMonth() - 1, 1)));
   if (lib.hayQueEnviar(delMes.concat(anterior), await leerEnviados(), ahora)) await envio.enviar();
-  return envio.actualizarResumen();
+  return envio.resumenAlDia();
 }
 
 async function datosDe(modo, ahora, limite, l) {
   const { resumen, motivo } = await leerExcel(envio.actualizarResumenDe(modo, l), limite);
   const t = lib.totalesWidget(resumen || (await io.leerResumen(`resumen-${modo}`)), [], lib.mesDe(ahora));
-  return Object.assign(t, { aviso: lib.avisoParada(motivo, t.generado, ahora), tabla: resumen && resumen.tabla });
+  return Object.assign(t, { aviso: lib.avisoParada(motivo, t.generado, ahora), tabla: resumen && resumen.tabla, enviados: resumen && resumen.enviados });
 }
 
-// modo: null para la pestaña propia. tabla: Movimientos tal como se acaba de leer; sin ella, no se ha podido.
+// modo: null para la pestaña propia. tabla: Movimientos tal como se acaba de leer; sin ella, no se ha podido. enviados: lo que ya se había enviado
+// al pedirla; lo de después cuenta como pendiente, porque puede no estar en ella.
 // l: el lector del panel, que antes de crearlo ya ha apuntado los gastos fijos y enviado lo pendiente.
 // despues: lista donde dejar lo que no hace falta para enseñar el mes; sin ella, se espera.
 async function datos(ahora, modo = MODO, limite = d.TIEMPO_RED_MS, despues = null, l = undefined) {
@@ -217,10 +218,8 @@ async function datos(ahora, modo = MODO, limite = d.TIEMPO_RED_MS, despues = nul
   if (modo) return datosDe(modo, ahora, limite, l);
   const delMes = await io.leerPendientes(lib.prefijoMes(ahora));
   const { resumen, motivo } = await leerExcel(enLinea(ahora, delMes, l), limite);
-  // Lo ya enviado como definitivo no es pendiente aunque no esté en el Excel: si falta, es que se borró a propósito.
-  const enviados = await leerEnviados();
-  const pagos = delMes.filter((p) => !lib.esFinal(enviados[p.id]));
-  const t = lib.totalesWidget(resumen || (await io.leerResumen()), pagos, lib.mesDe(ahora));
+  const enviados = resumen ? resumen.enviados : await leerEnviados();
+  const t = guardados(ahora, null, { resumen: resumen || (await io.leerResumen()), pagos: delMes, enviados });
   const luego = async () => {
     if (!resumen) return;
     await ui.programarCierre(t, ahora).catch(() => {}); // sin permiso de avisos, el widget sale igual
@@ -231,9 +230,9 @@ async function datos(ahora, modo = MODO, limite = d.TIEMPO_RED_MS, despues = nul
   return Object.assign(t, { aviso: lib.avisoParada(motivo, t.generado, ahora), tabla: resumen && resumen.tabla, delMes, enviados });
 }
 
-// Lo mismo con lo último guardado, ya leído del iPhone.
+// El mes, con lo leído o lo último guardado y lo que falta en ello.
 function guardados(ahora, modo, { resumen, pagos, enviados }) {
-  return lib.totalesWidget(resumen, modo ? [] : pagos.filter((p) => !lib.esFinal(enviados[p.id])), lib.mesDe(ahora));
+  return lib.totalesWidget(resumen, modo ? [] : lib.sinLeer(pagos, enviados, resumen, ahora), lib.mesDe(ahora));
 }
 
 async function construir() {

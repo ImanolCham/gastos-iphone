@@ -6,9 +6,9 @@ Calcula una media hora. Hazlo en orden: cada paso necesita el anterior.
 
 | Paso | Qué haces | |
 |---|---|---|
-| 1 | Rellenas tu Excel | imprescindible |
+| 1 | Reúnes tus cifras | imprescindible |
 | 2 | Instalas los scripts | imprescindible |
-| 3 | Conectas el iPhone con el Excel | imprescindible |
+| 3 | Creas tu Excel y contestas unas preguntas | imprescindible |
 | 4 | Haces que salte al pagar | imprescindible |
 | 5 | Pones los widgets | el del mes, al menos |
 | 6 | Lo pruebas | imprescindible |
@@ -16,7 +16,7 @@ Calcula una media hora. Hazlo en orden: cada paso necesita el anterior.
 
 ## Qué hay en la carpeta
 
-- **Gastos.xlsx**: tu Excel, vacío.
+- **Gastos.xlsx**: el Excel, vacío. No tienes que hacer nada con él: el iPhone guarda uno igual en tu OneDrive.
 - **Instalar-Gastos.scriptable**: el instalador. Lleva dentro todos los scripts.
 - **Instalar-Gastos.txt**: el mismo instalador en texto, por si el otro no se abre.
 - **Scripts/**: los 22 scripts sueltos. No los necesitas si el instalador funciona.
@@ -29,35 +29,44 @@ Calcula una media hora. Hazlo en orden: cada paso necesita el anterior.
 
 Si has recibido un ZIP, guárdalo en la app **Archivos** y tócalo: se crea la carpeta con todo.
 
-## 1. Prepara el Excel
+## 1. Ten a mano tus cifras
 
-1. Sube **Gastos.xlsx** a tu OneDrive y ábrelo desde ahí. Es más cómodo hacerlo en un ordenador.
-2. En la hoja **Empezar**, escribe tu nombre y tus saldos. Rellena solo las casillas amarillas. Si vas a hacer el paso 7, deja a 0 las cuatro de inversión.
-3. En la hoja **Presupuesto**, pon lo que ingresas y lo que esperas gastar al mes. Escribe en la columna 2027: los otros años la copian. Más abajo puedes cambiar tu **objetivo de ahorro**, que viene en 40 %.
-4. Espera a que se guarde y ciérralo.
+El iPhone crea tu Excel y lo rellena con nueve preguntas. Puedes cambiar el nombre de cada gasto y de los botes: toca el que tenga un lápiz al lado. Valen cifras aproximadas:
+
+- Lo que te entra en un mes normal.
+- Lo que pagas de casa: alquiler o hipoteca, luz, agua, gas e internet.
+- Lo que se repite: Spotify, gimnasio, seguros… Vale por meses o por años.
+- Lo que suman hoy tus cuentas, y qué has cobrado y pagado ya este mes.
+
+Lo que no sepas se puede dejar para luego.
 
 ## 2. Instala los scripts
 
 1. En **Archivos**, toca **Instalar-Gastos.scriptable**. Si no se abre en Scriptable, usa el botón de compartir y elige Scriptable.
 2. Añádelo a tus scripts.
 3. En Scriptable, toca **Instalar-Gastos** para ejecutarlo. Debe salir **«Listo»**.
-4. Ya puedes borrar Instalar-Gastos.
+4. Cierra Instalar-Gastos. Se borrará solo más adelante, cuando uses el panel.
 
 **Si no se abre:** abre **Instalar-Gastos.txt**, selecciona todo y cópialo. En Scriptable toca **+**, pégalo en el editor vacío y toca **▶**.
 
-## 3. Conecta tu Excel
+## 3. Crea tu Excel y contesta
 
 1. En Scriptable, toca **Gastos-Alta**.
-2. Elige **En mi OneDrive**.
-3. Toca **Abrir**, pega el código (ya está copiado) y entra con tu cuenta de Microsoft. Te pedirá permiso para leer y cambiar tus archivos: lo necesita para escribir en el Excel.
-4. Vuelve a Scriptable y toca **Sí, ya está**.
-5. Deja el nombre **Gastos**, acepta y elige tu archivo.
+2. Elige **Empiezo de cero**.
+3. Toca **Abrir**, pega el código (ya está copiado) y entra con tu cuenta de Microsoft. Te pedirá permiso para leer y cambiar tus archivos: lo necesita para crear el Excel y escribir en él.
+4. Vuelve a Scriptable y toca **Sí, ya está**. Guarda **Gastos.xlsx** en tu OneDrive. Si ya tenías uno con ese nombre, te pregunta: nunca lo sustituye.
+5. Toca **Empezar** y contesta. Con **Seguir en otro momento** lo dejas a medias: al abrir el panel sigues donde estabas.
+6. Al final sale un repaso. Toca una línea para corregirla y, cuando esté bien, **Guardar en mi Excel**.
 
-Debe salir **«Listo»** con tu nombre. La conexión se guarda solo en tu iPhone.
+Al acabar sale tu mes con tus cifras. La conexión se guarda solo en tu iPhone.
+
+**Si te has equivocado en algo:** durante el primer mes puedes contestar otra vez, en el panel, en **Ajustes** → **Repetir las preguntas**. Después, cambia lo que quieras en la hoja **Presupuesto** del Excel.
+
+**Si ya tienes el Excel en tu OneDrive** (por ejemplo, al cambiar de iPhone): elige **En mi OneDrive**, escribe su nombre y tócalo en la lista. Si está vacío, también salen las preguntas.
 
 ## 4. Haz que salte al pagar
 
-1. Al terminar **Gastos-Alta**, toca **Añadir el atajo de los pagos** y luego **Añadir atajo**. Si ya habías cerrado esa ventana, está aquí: [Gastos Apple Pay](https://www.icloud.com/shortcuts/c26d90b958624c92bded4ea32b056f9f).
+1. Al acabar el paso 3 sale **Añadir el atajo de los pagos**: tócalo y luego toca **Añadir atajo**. También está aquí: [Gastos Apple Pay](https://www.icloud.com/shortcuts/c26d90b958624c92bded4ea32b056f9f).
 2. En **Atajos**, abre **Gastos Apple Pay**. Llega apagado: en el bloque con el icono de Wallet, toca la flecha y enciende **Automatización** (*Automation*).
 3. Toca **▶** para probarlo y acepta los permisos que pida. Debe salir el aviso **«No ha llegado ningún pago»**: como no has pagado, es lo correcto.
 
@@ -90,7 +99,7 @@ Hay tres más. Se añaden igual, eligiendo otro script:
 | **Gastos-Widget** | Cómo va el mes: ingresos, gastos, ahorro y cada categoría con su límite. |
 | **Gastos-Anual** | Ingresos en verde y gastos en rojo de los últimos 12 meses, contando el actual, y lo que has ahorrado en ellos. |
 | **Gastos-Dinero** | Tu dinero total, mes a mes. La línea discontinua es lo que prevé el Excel. |
-| **Gastos-Inversiones** | Cuánto valen tus inversiones y lo que ganas o pierdes. Ponlo después del paso 7. |
+| **Gastos-Inversiones** | Cuánto valen tus inversiones y lo que ganas o pierdes. Ponlo después del paso 7. Si sois dos, en **Parameter** puedes poner el nombre de la otra persona o `Juntos`. |
 
 Valen en mediano y grande. Desde iOS 27 también en **grande vertical**, que es donde más se ve: el del mes añade una gráfica del gasto día a día frente al mes pasado.
 
@@ -118,8 +127,11 @@ Es una pantalla dentro de Scriptable con lo mismo que los widgets y más detalle
 
 - **Mes:** en qué se ha ido. Toca una barra y salen sus gastos; toca un gasto y lo corriges o lo eliminas ahí mismo. Debajo tienes lo de cada día y, con las flechas, los meses anteriores.
 - **Año:** ingresos, gastos, un mapa por categorías y tu dinero total. Toca una gráfica para leer la cifra.
-- **Botes** e **Inversiones:** solo salen si tu Excel los lleva. Un gasto de un bote no cuenta en el mes, porque ya contó al apartarlo. En Botes, el **＋** gasta de un bote o aparta dinero en él. En Inversiones, apunta lo que metes, lo que vendes o una inversión nueva; toca una para ver sus apuntes, corregirlos o borrarlos.
+- **Patrimonio:** lo que tienes (un piso, un coche…) y lo que debes, con el nombre y el valor que tú pongas. El total suma también tu dinero líquido y tus inversiones, que salen solos, y tiene su propia gráfica. Si sois dos, cada persona tiene el suyo y «Juntos» los suma. Lo que añades ahí no cambia tu dinero total ni tus gastos. Cambia el valor cuando quieras; lo de antes se queda en la gráfica.
+- **Botes:** para ir guardando para algo. Si sois dos, cada persona tiene los suyos y en «Juntos» se ven todos; los primeros de cada una los crea quien instaló el Excel, eligiendo arriba de quién son. Crea los que quieras, con una meta y una cantidad que se aporta automáticamente cada mes si te hace falta. Lo que aportas cuenta como gasto de ese mes; lo que gastas del bote, no, porque ya contó. Puedes pasar dinero de uno a otro, corregir o borrar cualquier apunte (tócalo) y, en **Cambiar o borrar**, cerrar un bote guardando sus apuntes o borrarlo del todo. Al crear el primero, el iPhone guarda una copia de tu Excel y le añade las pestañas «Mis botes» y «Apuntes de botes». También te pregunta en qué fila de la hoja del año contar lo que aportes: en una nueva, justo encima de «TOTAL GASTO», o en una de las que tienes a cero. La que elijas se llamará «GASTO OTROS BOTES» y el total la suma. Si eliges «En ninguna», lo que aportes no cuenta como gasto. No cambies el nombre de esas pestañas ni de esa fila. Si lo que hay no es lo que debería, toca **Corregir total** y pon la cifra buena: no cuenta como gasto. Si tu Excel ya tenía una hoja BOTES, **Juntar estos botes con los nuevos** hace que funcionen igual que los demás desde el mes siguiente, sin cambiar el gasto.
+- **Inversiones:** solo sale si tu Excel las lleva. Si sois dos, cada persona tiene las suyas: elige arriba de quién son; en «Juntos» se suman, solo para mirar. El **＋** apunta lo que metes, lo que vendes o una inversión nueva; toca una para ver sus apuntes, corregirlos o borrarlos.
 - **Ajustes:** límites, barras, gastos fijos, cómo fue el mes pasado, pausar o cambiar el Excel, compartirlo, copia de seguridad y actualizar.
+- **Para salir:** desliza hacia arriba, como en cualquier app. Si tocas la X sin querer, el panel se vuelve a abrir donde estaba; para volver a Scriptable, tócala dos veces seguidas.
 - **＋:** apunta un gasto o un ingreso sin salir del panel: importe, qué es, categoría y cómo se reparte. Debajo tienes devoluciones, otra moneda y repartir en varios meses. Los sitios donde más apuntas salen arriba: tócalos y se rellena todo, menos el importe si cambia cada vez. Al apuntarlo vuelves al panel y se envía al Excel mientras sigues; no hace falta esperar. Sin internet, se guarda y se envía más tarde.
 - **El aviso «sin categoría»:** abre los que faltan por clasificar.
 
@@ -148,6 +160,7 @@ Sáltate este paso si no inviertes. Puedes hacerlo otro día.
 4. Escribe las participaciones, o lo que vale hoy, y lo que has puesto en total. Si no sabes cuánto has puesto, déjalo en blanco: lo ganado se cuenta desde hoy.
 5. Repite con las demás. Compara el total con el de tu bróker: puede variar un poco, porque los precios de los fondos llegan con unos días de retraso.
 6. Cuando estén **todas**, en **Ajustes** toca **Enlazar con la pestaña del año**. Así la hoja del año cuenta tus inversiones a precio de hoy. Repítelo cada año, en diciembre o enero.
+   **Si sois dos,** las de la otra persona se apuntan igual, eligiéndola arriba en **Inversiones**. Con la primera, el iPhone añade sus tres pestañas (**Cartera 2**, **Aportaciones 2** y **Evolución 2**) y, si en sus hojas del año las líneas de inversiones están a cero, las enlaza solo, también en los años que vienen.
 7. Añade el widget **Gastos-Inversiones**, como en el paso 5.
 
 **Desde entonces:**
@@ -172,7 +185,7 @@ Sáltate este paso si no inviertes. Puedes hacerlo otro día.
 - **Si te equivocas:** toca el aviso «Gasto apuntado» y cámbialo o elimínalo.
 - **Para corregir un gasto de otro día:** búscalo en el panel, en su barra o en su día, y tócalo. Vale para los de este mes y el pasado: puedes cambiar la categoría, el reparto o el importe, o eliminarlo. También salen los que hayas escrito o copiado a mano en **Movimientos**.
 - **Lo que no pagas con el iPhone (efectivo, tarjeta física, Bizum, internet):** en el widget del mes, toca la barra de su categoría. Se abre el panel con el formulario listo: escribe el importe y toca **Apuntar**. «Qué es» es opcional: en blanco, se queda con el nombre de la categoría.
-- **Un gasto que es entero de la otra persona** (si compartís el Excel): al apuntarlo elige **Todo de…** y su nombre. Va a su pestaña y a ti no te cuenta. Si te equivocas, lo corriges desde tu iPhone, en el aviso o con **Gastos-Revisar**. Al pagar con Apple Pay solo lo pregunta en ocio, extras y viajes. Comida, limpieza y cosas de la casa van siempre a medias.
+- **Un gasto que es entero de la otra persona** (si compartís el Excel): al apuntarlo elige **Todo de…** y su nombre. Va a su pestaña y a ti no te cuenta. Si te equivocas, lo corriges desde tu iPhone, en el aviso o tocándolo en el panel. Al pagar con Apple Pay solo lo pregunta en ocio, extras y viajes. Comida, limpieza y cosas de la casa van siempre a medias.
 - **Ingresos, devoluciones, otra moneda o una categoría sin barra:** toca las cifras de arriba del widget, escribe el importe y elige la categoría. Las devoluciones y la moneda están en el botón de debajo. Si compartís el Excel, en los ingresos eliges de quién es.
 - **Para apuntar desde la pantalla de bloqueo:** en **Atajos**, crea uno que abra la URL `scriptable:///run?scriptName=Gastos-Panel&en=%7B%22apuntar%22%3A%5B%5D%7D`. Ponlo en el sitio de la linterna o de la cámara al personalizar la pantalla de bloqueo, o en el botón de acción si tu iPhone lo tiene.
 - **Para repartir un gasto grande en varios meses:** en el formulario, toca **Devolución, otra moneda, varios meses** y di en cuántos, contando el actual. Si ya estaba apuntado, tócalo en el panel. Cada mes cuenta su parte.
@@ -181,7 +194,7 @@ Sáltate este paso si no inviertes. Puedes hacerlo otro día.
 - **Flechas ▲ ▼ en el widget grande:** cuánto más o menos llevas que el mes pasado a estas alturas. Salen cuando ya tienes apuntado el mes anterior entero.
 - **Para poner límites realistas:** en el panel, **Ajustes** → **Límites de gasto**. Ves lo gastado en los tres últimos meses y te propone uno; puedes poner otra cantidad.
 - **Para lo que se repite cada mes:** en el panel, **Ajustes** → **Gastos fijos**. Añádelo con su día. Se apunta solo. No pongas lo que pagas con Apple Pay ni lo que el Excel ya cuenta, como el alquiler.
-- **Para cambiar tu objetivo de ahorro:** en el Excel, hoja **Presupuesto**, casilla **Ahorro objetivo**. Viene en 40, que es el 40 % de lo que ingresas.
+- **Para cambiar tu objetivo de ahorro:** en el Excel, hoja **Presupuesto**, casilla **Ahorro objetivo** (en uno tuyo adaptado, en la hoja **Ajustes**). Un 20 es el 20 % de lo que ingresas.
 - **Copia de seguridad:** el widget del mes guarda una copia del Excel cada semana en la carpeta **Copias de Gastos** de tu OneDrive, y conserva las 8 últimas. Si pasa un día sin conseguirla, te avisa. Para hacer una ya o ver la fecha de la última, en el panel, **Ajustes** → **Copia de seguridad**.
 - **Para actualizar los scripts:** cuando el widget diga **Hay versión nueva**, tócalo y luego **Actualizar**. También está en el panel, en **Ajustes**. Si el panel no se abre, ejecuta **Gastos-Actualizar** en Scriptable. No pierdes nada: antes se guarda una copia.
 - **No hace falta esperar:** el aviso sale en cuanto el gasto está guardado en el iPhone, y el Excel se rellena después. Si no hay conexión, te llega otro aviso y se envía más tarde.
@@ -213,12 +226,12 @@ Si compartes el Excel y has cambiado de archivo, manda el enlace nuevo: **Ajuste
 
 ## Si ya lo usabas
 
-Ejecuta **Gastos-Actualizar** en Scriptable. Tu Excel sirve igual y no tienes que repetir ningún paso. Lo nuevo de la versión 8:
+Ejecuta **Gastos-Actualizar** en Scriptable. Tu Excel sirve igual y no tienes que repetir ningún paso. Lo que quizá no tengas puesto:
 
+- **El panel**, con tus botes y tu patrimonio: ejecuta **Gastos-Panel** una vez.
 - **Inversiones:** haz el paso 7.
-- **Grande vertical y gráficas nuevas:** paso 5.
-- **Objetivo de ahorro:** se usa el 40 %. Para poder cambiarlo, abre el Excel en un ordenador, escribe tu número en una casilla vacía de **Presupuesto**, déjala seleccionada, escribe `ObjetivoAhorro` en el recuadro que hay a la izquierda de la barra de fórmulas y pulsa Intro.
-- **Parar o cambiar el Excel:** con **Gastos-Pausa**.
+- **Widgets en grande vertical:** paso 5.
+- **Objetivo de ahorro:** si en la hoja **Presupuesto** no hay una casilla **Ahorro objetivo**, se usa el 40 %. Para poder cambiarlo, abre el Excel en un ordenador, escribe tu número en una casilla vacía de esa hoja, déjala seleccionada, escribe `ObjetivoAhorro` en el recuadro que hay a la izquierda de la barra de fórmulas y pulsa Intro.
 
 ## Para que no se rompa
 
@@ -229,6 +242,7 @@ Ejecuta **Gastos-Actualizar** en Scriptable. Tu Excel sirve igual y no tienes qu
 ## Si algo falla
 
 - **«No encuentro ningún Excel»:** comprueba que está en el OneDrive de la misma cuenta con la que has entrado. Si acabas de subirlo, espera un minuto.
+- **«No he podido descargar el Excel vacío»:** mira la conexión y repite **Gastos-Alta**. Si sigue igual, sube a tu OneDrive el **Gastos.xlsx** de la carpeta y elige **En mi OneDrive**.
 - **«Aún no está conectado»:** toca **Abrir la página otra vez**, pega el código y acepta hasta que diga que ya puedes cerrar. Entrar en tu cuenta sin poner el código no basta.
 - **El widget enseña un aviso abajo:** dice por qué no puede leer el Excel. Si pone «Toca», tócalo para arreglarlo. Si pone «Se reintenta solo», espera.
 - **El widget tiene una hora vieja arriba y ningún aviso:** el iPhone no lo está refrescando. Ejecuta **Gastos-Widget** en Scriptable o quita el widget y vuelve a ponerlo.

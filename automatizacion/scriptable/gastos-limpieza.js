@@ -25,7 +25,29 @@ function apartarSueltos(copia) {
   }
 }
 
+// El instalador ya usado, se llame como se llame. Él mismo no puede: borrarlo con el editor abierto da un error al cerrarlo. Por eso tampoco se
+// hace desde un widget, que se refresca sin que nadie toque nada, ni en el primer minuto.
+const USADO = fm.joinPath(DATOS, "instalador.txt"); // cuándo se instaló
+const MARCA = "// Instala o actualiza los scripts de Gastos sin el PC.";
+function quitarInstalador() {
+  if (!config.runsInApp || !fm.fileExists(USADO) || !(Date.now() - Date.parse(fm.readString(USADO)) > 60000)) return;
+  let falta = false;
+  for (const n of fm.listContents(RAIZ).filter((x) => x.endsWith(".js") && !/^gastos-/i.test(x))) {
+    const ruta = fm.joinPath(RAIZ, n);
+    try {
+      if (!fm.isFileDownloaded(ruta)) falta = true;
+      else if (fm.readString(ruta).slice(0, 600).includes(MARCA)) fm.remove(ruta);
+    } catch (e) {
+      falta = true;
+    }
+  }
+  if (!falta) fm.remove(USADO);
+}
+
 function limpiar() {
+  try {
+    quitarInstalador();
+  } catch (e) {} // otra vez será
   try {
     // La versión es lo último que se instala: si aún es la de antes, queda algún script viejo que usa los sueltos.
     if (!importModule("gastos-version").junto || !fm.fileExists(fm.joinPath(RAIZ, "gastos-todo.js")) || !fm.fileExists(DATOS)) return;

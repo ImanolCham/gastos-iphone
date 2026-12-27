@@ -118,7 +118,7 @@ async function prepararGrafica() {
   const historico = resumen || (await io.leerResumen(`historico-${suModo}`));
   const generado = historico ? historico.generado : null;
   return {
-    ...marco(urlPanel("anio", modo)), anio, desde, ahora, puntos: lib.unirHistorico(historico), objetivo: lib.objetivoAhorro(historico && historico.objetivo), aviso: lib.avisoParada(motivo, generado, ahora),
+    ...marco(urlPanel("anio", modo)), modo: suModo, anio, desde, ahora, puntos: lib.unirHistorico(historico), objetivo: lib.objetivoAhorro(historico && historico.objetivo), aviso: lib.avisoParada(motivo, generado, ahora),
     quien: modo ? { juntos: " · JUNTOS", persona1: ` · ${CONFIG.persona1.toUpperCase()}`, persona2: ` · ${CONFIG.persona2.toUpperCase()}` }[modo] : "",
     hora: generado ? `act. ${lib.horaDatos(generado, ahora)}` : "sin datos",
   };

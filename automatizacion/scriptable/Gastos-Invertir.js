@@ -7,10 +7,11 @@ const ui = importModule("gastos-ui");
 const inv = importModule("gastos-fondos");
 const graph = importModule("gastos-graph");
 const bolsa = importModule("gastos-bolsa");
-const cartera = importModule("gastos-cartera");
 const reglas = importModule("panel-invertir");
 const { leerCantidad, leerPartes } = reglas;
 const perfilMod = importModule("gastos-perfil");
+const MODO = perfilMod.perfil().modo; // las de quien lleva este iPhone
+const cartera = importModule("gastos-cartera").de(MODO);
 
 const euros = (n) => lib.formatoImporte(lib.redondear(n), "EUR");
 const partes = (n) => lib.formatoNumero(n, 6).replace(/,?0+$/, "");
@@ -75,7 +76,7 @@ async function mover(estado, vender) {
   if (!p) return;
   const plan = await reglas.preparar(estado, { ...p, que: vender ? "vender" : "aportar", nombre: x.nombre }, hoy());
   if ((await preguntar(`${titulo} · ${x.nombre}`, `${plan.detalle}\n\nDía: ${inv.diaLargo(p.dia)}`, ["Apuntar"])) !== 0) return;
-  await apuntado(await reglas.ejecutar(estado, plan), x.nombre);
+  await apuntado(await reglas.ejecutar(estado, plan, cartera), x.nombre);
 }
 
 async function apuntado(datos, nombre, titulo = "Apuntado") {
@@ -161,7 +162,7 @@ async function nueva(estado) {
   if (!p) return;
   const plan = await reglas.preparar(estado, { puesto: null, ...p, que: "nueva", tenia: cual === 0, nombre, donde, isin: f.isin, simbolo: f.simbolo, fondo: f.nombre }, hoy(), f.serie);
   if ((await preguntar(nombre, plan.detalle, ["Apuntar"])) !== 0) return;
-  await apuntado(await reglas.ejecutar(estado, plan), nombre);
+  await apuntado(await reglas.ejecutar(estado, plan, cartera), nombre);
 }
 
 async function corregir(estado) {
@@ -180,7 +181,7 @@ async function corregir(estado) {
       await ui.avisarError(e.message);
       continue;
     }
-    return apuntado((await reglas.ejecutar(estado, plan)) || (await cartera.actualizar({ estado })), x.nombre);
+    return apuntado((await reglas.ejecutar(estado, plan, cartera)) || (await cartera.actualizar({ estado })), x.nombre);
   }
 }
 
@@ -216,7 +217,7 @@ async function editar(estado, x, m) {
   const plan = await reglas.preparar(estado, { puesto: null, ...p, que: "editar", movimiento: m.id, sinTocar }, hoy());
   if (plan.tipo === "nada") return;
   if ((await preguntar(`${m.que} · ${x.nombre}`, `Queda así:\n${plan.detalle}${m.que === inv.INICIAL ? "\n\nLos euros son lo que habías puesto." : ""}`, ["Guardar"])) !== 0) return;
-  await apuntado(await reglas.ejecutar(estado, plan), x.nombre, "Guardado");
+  await apuntado(await reglas.ejecutar(estado, plan, cartera), x.nombre, "Guardado");
 }
 
 async function renombrar(estado, x) {
@@ -233,14 +234,14 @@ async function quitar(m) {
 
 async function enlazar() {
   const e = await cartera.mirarEnlace(hoy());
-  if (e.enlazada) return decir("Ya está enlazada", `La pestaña «${e.hoja}» ya coge el total de Cartera.`);
+  if (e.enlazada) return decir("Ya está enlazada", `La pestaña «${e.hoja}» ya coge el total de ${cartera.HOJA}.`);
   if (e.falta) return decir("No se puede enlazar", e.falta);
   const desde = lib.nombreMes(`${e.anio}-${String(e.mes).padStart(2, "0")}`).toLowerCase();
-  const ok = await preguntar(`Enlazar con «${e.hoja}»`, `Desde ${desde}, la línea INVERSIONES tendrá el total de Cartera a precio de hoy, y lo que aportes se restará de tus cuentas ese mes.\n\n` +
-    `${e.plan.otras.length ? `Dejan de sumar, porque ya van en Cartera: ${e.plan.otras.join(", ")}. Comprueba antes que las has apuntado todas.\n\n` : ""}Los meses anteriores no cambian. Guardo las fórmulas de ahora por si hay que volver atrás.`, ["Enlazar"]);
+  const ok = await preguntar(`Enlazar con «${e.hoja}»`, `Desde ${desde}${e.solo ? ", y en los años que vienen" : ""}, la línea INVERSIONES tendrá el total de ${cartera.HOJA} a precio de hoy, y lo que aportes se restará de tus cuentas ese mes.\n\n` +
+    `${e.plan.otras.length ? `Dejan de sumar, porque ya van en ${cartera.HOJA}: ${e.plan.otras.join(", ")}. Comprueba antes que las has apuntado todas.\n\n` : ""}Los meses anteriores no cambian. Guardo las fórmulas de ahora por si hay que volver atrás.`, ["Enlazar"]);
   if (ok !== 0) return;
   await cartera.enlazar(e);
-  await decir("Enlazado", `Mira la pestaña «${e.hoja}» del Excel: INVERSIONES ya sale de Cartera.`);
+  await decir("Enlazado", `Mira la pestaña «${e.hoja}» del Excel: INVERSIONES ya sale de ${cartera.HOJA}.`);
 }
 
 const ULTIMOS = 200;
@@ -285,9 +286,10 @@ async function main() {
       estado = await cartera.leer();
     } catch (e) {
       if (e.codigo !== "sinTabla") throw e;
-      const ok = await preguntar("Tus inversiones", "Voy a añadir tres pestañas a tu Excel: Cartera, Aportaciones y Evolución. Las que ya tienes no se tocan. Tarda menos de un minuto.", ["Crearlas"]);
+      const { hoja, aportaciones, evolucion } = inv.nombresDe(MODO);
+      const ok = await preguntar("Tus inversiones", `Voy a añadir tres pestañas a tu Excel: ${hoja}, ${aportaciones} y ${evolucion}. Las que ya tienes no se tocan. Tarda menos de un minuto.`, ["Crearlas"]);
       if (ok !== 0) return;
-      await cartera.crear(hoy());
+      await cartera.crear(hoy(), { seguir: MODO === "persona2" }); // las de la segunda se enlazan solas, si se puede
       continue;
     }
     const accion = await menu(estado);

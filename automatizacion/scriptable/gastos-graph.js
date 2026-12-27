@@ -1,5 +1,6 @@
 // gastos-graph.js — sesión con Microsoft (device code) y llamadas a Microsoft Graph sobre el Excel de OneDrive.
 // El refresh token solo se guarda en el Keychain de Scriptable.
+const { categoriaActual } = importModule("gastos-lib");
 const CLIENT_ID = "fa3fcea5-7eb7-45f4-9ef5-cc710aad0ac3";
 const AUTH = "https://login.microsoftonline.com/consumers/oauth2/v2.0";
 const GRAPH = "https://graph.microsoft.com/v1.0";
@@ -206,10 +207,23 @@ function escribirHasta(momento) {
   limite = momento;
 }
 
+// Segundos que se espera cada respuesta. Cambiar la forma de una hoja puede tardar bastante más que leerla.
+let plazo = 25;
+async function conPlazo(segundos, hacer) {
+  const antes = plazo;
+  plazo = segundos;
+  try {
+    return await hacer();
+  } finally {
+    plazo = antes;
+  }
+}
+
 async function pedir(metodo, ruta, cuerpo, base = baseLibro()) {
   const r = new Request(base + ruta);
   r.method = metodo;
-  r.timeoutInterval = 25;
+  // Con un envío de gastos en marcha, nada puede acabar después de que otro script tome su cerrojo: 25 s desde el límite, como mucho.
+  r.timeoutInterval = metodo === "GET" ? plazo : Math.max(1, Math.min(plazo, Math.ceil((limite - Date.now()) / 1000) + 25));
   r.headers = { Authorization: `Bearer ${await tokenAcceso()}`, "Content-Type": "application/json" };
   if (cuerpo !== undefined) r.body = JSON.stringify(cuerpo);
   if (metodo !== "GET" && Date.now() > limite) throw Object.assign(new Error("El envío se ha quedado a medias"), { codigo: "tiempo" });
@@ -230,9 +244,10 @@ async function pedir(metodo, ruta, cuerpo, base = baseLibro()) {
   return { json, cabeceras: (r.response && r.response.headers) || {} };
 }
 
-async function pedirGraph(ruta, cabeceras = {}) {
+async function pedirGraph(ruta, cabeceras = {}, mas = {}) {
   const r = new Request(`${GRAPH}${ruta}`);
   r.timeoutInterval = 25;
+  Object.assign(r, mas);
   r.headers = Object.assign({ Authorization: `Bearer ${await tokenAcceso()}` }, cabeceras);
   const texto = await cargar(r);
   const estado = r.response ? r.response.statusCode : 0;
@@ -244,7 +259,7 @@ async function pedirGraph(ruta, cabeceras = {}) {
   }
   if (estado >= 400 || !json) {
     const detalle = (json && json.error && json.error.message) || String(texto).slice(0, 200);
-    throw new Error(`OneDrive (${estado}): ${detalle}`);
+    throw Object.assign(new Error(`OneDrive (${estado}): ${detalle}`), { estado });
   }
   return json;
 }
@@ -253,6 +268,34 @@ function direccionLibro(item) {
   const driveId = item.parentReference && item.parentReference.driveId;
   if (!item.id || !driveId) throw new Error("OneDrive no ha devuelto la dirección del Excel");
   return `${GRAPH}/drives/${driveId}/items/${item.id}/workbook`;
+}
+
+// ---- Un Excel nuevo en la carpeta principal del OneDrive, para quien empieza de cero.
+const enRaiz = (nombre) => `/me/drive/root:/${encodeURIComponent(nombre)}:`;
+// Su dirección si ya hay uno con ese nombre; si no, null.
+async function hayLibro(nombre) {
+  try {
+    return direccionLibro(await pedirGraph(`${enRaiz(nombre)}?$select=id,name,parentReference`));
+  } catch (e) {
+    if (e.estado === 404) return null;
+    throw e;
+  }
+}
+// datos: el archivo entero (Data). Si ya hay uno con ese nombre falla con estado 409: sin decirlo, OneDrive lo sustituiría. Devuelve su dirección.
+async function crearLibro(nombre, datos) {
+  return direccionLibro(await pedirGraph(`${enRaiz(nombre)}/content?@microsoft.graph.conflictBehavior=fail`,
+    { "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }, { method: "PUT", body: datos, timeoutInterval: 90 }));
+}
+// Recién subido, Excel puede tardar un poco en abrirlo.
+async function esperarLibro() {
+  for (let i = 0; ; i++) {
+    try {
+      return await leerNombresHojas();
+    } catch (e) {
+      if (i >= 11 || e.codigo === "sesion") throw new Error("Tu Excel ya está en tu OneDrive, pero Excel aún no lo abre. Espera un minuto, repite Gastos-Alta y elige «En mi OneDrive».");
+      await new Promise((seguir) => Timer.schedule(5000, false, seguir));
+    }
+  }
 }
 
 // Libro de otra persona, por su enlace de compartir. «redeemSharingLink» deja el acceso para siempre, como al abrir el
@@ -304,7 +347,7 @@ async function buscarLibros(nombre) {
     carpeta: decodeURIComponent(String(x.parentReference.path || "").split("root:")[1] || "") }));
 }
 
-// Cuándo se cambió por última vez el Excel elegido, o null si no se sabe.
+// Cuándo se cambió por última vez el Excel elegido, o null si no se sabe. OneDrive puede tardar un poco en enterarse.
 async function modificado() {
   const { lastModifiedDateTime } = await llamar("GET", "?$select=lastModifiedDateTime", undefined, baseLibro().replace(/:?\/workbook$/, ""));
   return lastModifiedDateTime ? new Date(lastModifiedDateTime) : null;
@@ -320,8 +363,12 @@ async function cuenta() {
   }
 }
 
+// OneDrive no siempre escribe igual la dirección de un archivo: según por dónde se pida, cambian las mayúsculas.
+const esElMismo = (a, b) => !!a && !!b && a.toLowerCase() === b.toLowerCase();
+
+// Si es el que ya estaba, se queda como estaba escrito: lo que guarda el iPhone de cada Excel se busca por su dirección.
 function fijarLibro(direccion) {
-  Keychain.set(K_LIBRO, direccion);
+  if (!Keychain.contains(K_LIBRO) || !esElMismo(Keychain.get(K_LIBRO), direccion)) Keychain.set(K_LIBRO, direccion);
 }
 
 // Sesión, permiso y libro de ahora, para volver a ellos si el alta no se termina.
@@ -349,15 +396,47 @@ async function leerPersonas() {
   return nombres;
 }
 
+// Los años ya hechos que esperan ocultos en el Excel (automatizacion/ampliar/alargar.py) no cuentan hasta que se enseñan (mostrarAnios, en
+// gastos-envio). Las demás pestañas ocultas, sí: las ha escondido una persona.
+// Los que se han escondido solos llevan el nombre AniosOcultos. Los de más allá de los que se enseñan no hace falta mirarlo.
+const ANIOS_A_LA_VISTA = 3;
+const NOMBRE_ANIOS = "AniosOcultos";
+const conNombre = {}; // de cada Excel, si lo lleva
+async function sonNuestras() {
+  const libro = baseLibro();
+  if (conNombre[libro] === undefined) conNombre[libro] = await hayNombre(NOMBRE_ANIOS);
+  return conNombre[libro];
+}
+let ocultas = [];
 async function leerNombresHojas() {
-  const r = await llamar("GET", "/worksheets?$select=name");
-  return (r.value || []).map((h) => h.name);
+  const r = await llamar("GET", "/worksheets?$select=name,visibility");
+  const este = new Date().getFullYear();
+  const anioDe = (h) => Number((h.name.match(/\b20\d\d\b/) || [])[0]);
+  const oculta = (h) => /hidden/i.test(h.visibility || "") && anioDe(h) > este;
+  const suyas = (r.value || []).some((h) => oculta(h) && anioDe(h) <= este + ANIOS_A_LA_VISTA) && !(await sonNuestras().catch(() => true)); // las ha escondido una persona
+  const espera = (h) => oculta(h) && !suyas;
+  ocultas = (r.value || []).filter(espera).map((h) => h.name);
+  return (r.value || []).filter((h) => !espera(h)).map((h) => h.name);
+}
+// Las que ha dejado fuera la última lectura.
+const hojasOcultas = () => ocultas.slice();
+const ensenarHoja = (nombre) => llamar("PATCH", rutaHoja(nombre), { visibility: "Visible" });
+
+// Si el Excel tiene ese nombre, sea o no una casilla.
+async function hayNombre(nombre) {
+  try {
+    await llamar("GET", `/names('${encodeURIComponent(nombre)}')?$select=name`);
+    return true;
+  } catch (e) {
+    if (e.estado === 404) return false;
+    throw e;
+  }
 }
 
 const CALCULADAS = [9, 10, 11, 16]; // columnas con fórmula (J:L y Q)
 const COLUMNA_MES = 16;
 
-const filaDeCeldas = (f) => ({ id: f[0], fecha: f[1], comercio: f[2], categoria: f[3], importe: f[4],
+const filaDeCeldas = (f) => ({ id: f[0], fecha: f[1], comercio: f[2], categoria: categoriaActual(f[3]), importe: f[4],
   reparto: f[5], personas: f[6], incluida: f[7], fija: f[8], miParte: f[9], parteOtra: f[10], moneda: f[12], importeOriginal: f[13], origen: f[14], nota: f[15], mes: f[16],
   quien: f[17] });
 
@@ -389,13 +468,13 @@ async function leerIds() {
 
 // ids: uno por fila; los null no se tocan.
 async function escribirIds(rango, ids) {
-  return llamar("PATCH", `/worksheets('${encodeURIComponent(importModule("gastos-lib").hojaMovimientos())}')/range(address='${rango}')`, { values: ids.map((x) => [x]) });
+  return llamar("PATCH", rutaRango(importModule("gastos-lib").hojaMovimientos(), rango), { values: ids.map((x) => [x]) });
 }
 
 // Deja en blanco la fila con ese número en la hoja, menos sus fórmulas; la aprovecha el siguiente pago.
 async function vaciarFila(n) {
   for (const rango of [`A${n}:I${n}`, `M${n}:P${n}`, `R${n}:R${n}`]) {
-    await llamar("POST", `/worksheets('${encodeURIComponent(importModule("gastos-lib").hojaMovimientos())}')/range(address='${rango}')/clear`, { applyTo: "Contents" });
+    await llamar("POST", `${rutaRango(importModule("gastos-lib").hojaMovimientos(), rango)}/clear`, { applyTo: "Contents" });
   }
 }
 
@@ -419,32 +498,28 @@ async function anadirFilas(filas) {
   return values.length === filas.length && values.every((f) => typeof f[COLUMNA_MES] === "number");
 }
 
-async function leerHoja(nombre, rango) {
+async function leerRango(hoja, rango, campos) {
   try {
-    const r = await llamar("GET", `/worksheets('${encodeURIComponent(nombre)}')/range(address='${rango}')?$select=values`);
-    return r.values;
+    return await llamar("GET", `${rutaRango(hoja, rango)}?$select=${campos}`);
   } catch (e) {
     // Un 404 puede ser del libro o de la pestaña: si el libro se abre, falta la pestaña.
-    if (e.estado === 404 && !(await leerNombresHojas().catch(() => [nombre])).includes(nombre)) {
+    if (e.estado === 404 && !(await leerNombresHojas().catch(() => [hoja])).includes(hoja)) {
       e.codigo = "pestana";
-      e.pestana = nombre;
+      e.pestana = hoja;
     }
     throw e;
   }
 }
 
+const leerHoja = async (hoja, rango) => (await leerRango(hoja, rango, "values")).values;
+
 async function leerFormulas(hoja, rango) {
-  const r = await llamar("GET", `/worksheets('${encodeURIComponent(hoja)}')/range(address='${rango}')?$select=formulas,values`);
+  const r = await leerRango(hoja, rango, "formulas,values");
   return { formulas: r.formulas, valores: r.values };
 }
 
 async function escribirFormulas(hoja, rango, formulas) {
-  return llamar("PATCH", `/worksheets('${encodeURIComponent(hoja)}')/range(address='${rango}')`, { formulas });
-}
-
-async function leerColumnaTabla(columna) {
-  const r = await llamar("GET", `/tables/tblMov/columns('${encodeURIComponent(columna)}')/dataBodyRange?$select=formulas,address`);
-  return { formulas: r.formulas, direccion: r.address };
+  return llamar("PATCH", rutaRango(hoja, rango), { formulas });
 }
 
 async function leerNombre(nombre) {
@@ -552,6 +627,11 @@ async function vaciarRango(hoja, rango) {
   return llamar("POST", `${rutaRango(hoja, rango)}/clear`, { applyTo: "Contents" });
 }
 
+// Una fila entera en blanco, que empuja hacia abajo desde esa. Excel ajusta las fórmulas de todas las hojas. No se puede repetir sin mirar antes si ya está.
+async function insertarFila(hoja, n) {
+  return llamar("POST", `${rutaRango(hoja, `${n}:${n}`)}/insert`, { shift: "Down" });
+}
+
 async function borrarFilas(hoja, rango) {
   return llamar("POST", `${rutaRango(hoja, rango)}/delete`, { shift: "Up" });
 }
@@ -581,9 +661,9 @@ async function ajustarGrafico(hoja, datos) {
   if (value.length === 1) await llamar("POST", `${rutaHoja(hoja)}/charts/${encodeURIComponent(value[0].id)}/setData`, { sourceData: datos, seriesBy: "Columns" });
 }
 
-module.exports = { leerCuerpo, crearHoja, borrarHoja, escribirRango, vaciarRango, borrarFilas, darFormato, crearTabla, anadirATabla, crearGrafico, ajustarGrafico,
+module.exports = { hayLibro, crearLibro, esperarLibro, leerCuerpo, crearHoja, borrarHoja, escribirRango, vaciarRango, insertarFila, borrarFilas, darFormato, crearTabla, anadirATabla, crearGrafico, ajustarGrafico,
   leerFormulaNombre, escribirNombre, carpetaCopias, leerCopias, pedirCopia, falloCopia, borrarCopia, CARPETA_COPIAS,
-  SinSesion, haySesion, iniciarSesion, libroDeEnlace, crearEnlace, buscarLibros, cuenta, fijarLibro, copiarConexion, restaurarConexion,
-  leerPersonas, leerNombresHojas, leerTabla, leerFila, leerIds, escribirIds, vaciarFila, rellenarFila, copiarFormulas, anadirFilas, leerHoja,
-  leerNombre, leerSitios, leerFormulas, escribirFormulas, leerColumnaTabla, escribirHasta,
-  pausa, ponerPausa, saltarPausa, mirarLibro, baseLibro, modificado };
+  SinSesion, haySesion, iniciarSesion, libroDeEnlace, crearEnlace, buscarLibros, cuenta, esElMismo, fijarLibro, copiarConexion, restaurarConexion,
+  leerPersonas, leerNombresHojas, hojasOcultas, ensenarHoja, hayNombre, leerTabla, leerFila, leerIds, escribirIds, vaciarFila, rellenarFila, copiarFormulas, anadirFilas, leerHoja,
+  leerNombre, leerSitios, leerFormulas, escribirFormulas, escribirHasta, conPlazo,
+  ANIOS_A_LA_VISTA, NOMBRE_ANIOS, pausa, ponerPausa, saltarPausa, mirarLibro, baseLibro, modificado };

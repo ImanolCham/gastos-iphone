@@ -4,6 +4,7 @@ const inv = importModule("gastos-fondos");
 const io = importModule("gastos-io");
 const d = importModule("gastos-dibujo");
 const cartera = importModule("gastos-cartera");
+const perfilMod = importModule("gastos-perfil");
 
 const DIAS_VIEJO = 6; // un fondo tarda hasta cinco días en publicar su precio
 const signo = (n) => `${n < 0 ? "−" : "+"}${lib.formatoNumero(Math.abs(n), 1)} %`;
@@ -21,7 +22,8 @@ function resultado(w, titulo, cifra, pct, letra) {
 function linea(w, x, hoy, letra, detalle) {
   const f = w.addStack();
   f.centerAlignContent();
-  d.texto(f, x.nombre, letra, d.TINTA, false);
+  d.texto(f, x.nombre, letra, d.TINTA, false); // en las de los dos, de quién es, detrás
+  if (x.deQuien) d.texto(f, ` · ${x.deQuien}`, letra - 2, d.TENUE, false);
   f.addSpacer(6);
   // Lo puesto a mano, y un precio que no se ha podido poner al día, llevan su fecha.
   const viejo = !x.isin || inv.diasEntre(x.dia, hoy) > DIAS_VIEJO;
@@ -65,27 +67,50 @@ function grafica(evolucion, ancho, alto) {
   return dc;
 }
 
+// Las de una persona, o las de los dos juntas; null si no hay pestañas. leer: de dónde salen, del Excel o de lo guardado.
+async function lasDe(modo, leer) {
+  if (modo !== "juntos") return leer(cartera.de(modo));
+  const una = await leer(cartera); // de una en una: las dos escriben en el Excel
+  return inv.juntar({ persona1: una, persona2: await leer(cartera.de("persona2")) });
+}
+const delExcel = (suya) => suya.actualizar().catch((e) => { if (e.codigo !== "sinTabla") throw e; return null; });
+const delIphone = (suya) => io.leerResumen(suya.RESUMEN).catch(() => null);
+
 async function construir() {
-  const { w, grande, alta, ancho, alto } = d.marco(d.urlPanel("inversiones"));
+  // Parameter, como en los demás: el nombre de la otra persona, o Juntos. Sin él, las de quien lleva el iPhone; si la segunda aún no tiene, las de la primera.
+  const PERSONAS = perfilMod.config();
+  const pedido = lib.modoWidget(PERSONAS, args.widgetParameter);
+  let modo = pedido || perfilMod.perfil().modo;
+  const { w, grande, alta, ancho, alto } = d.marco(d.urlPanel("inversiones", pedido));
   const ahora = new Date();
   const hoy = inv.diaDe(ahora);
   let faltan = false;
-  const lectura = cartera.actualizar().catch((e) => {
-    faltan = e.codigo === "sinTabla";
-    throw e;
-  });
+  const lectura = (async () => {
+    let r = await lasDe(modo, delExcel);
+    if (!r && !pedido && modo === "persona2") {
+      r = await lasDe("persona1", delExcel);
+      if (r) modo = "persona1";
+    }
+    faltan = !r;
+    return r;
+  })();
   const { resumen, motivo } = await d.leerExcel(lectura, config.runsInWidget ? d.TIEMPO_RED_MS : d.TIEMPO_EN_APP_MS);
-  const t = resumen || (faltan ? null : await io.leerResumen("cartera"));
+  let t = resumen;
+  if (!t && !faltan) {
+    t = await lasDe(modo, delIphone);
+    if (!t && !pedido && modo === "persona2" && (t = await lasDe("persona1", delIphone))) modo = "persona1";
+  }
+  const deQuien = modo === "juntos" ? " · JUNTOS" : pedido || modo !== perfilMod.perfil().modo ? ` · ${PERSONAS[modo].toUpperCase()}` : "";
   const aviso = faltan ? { texto: "Aún no hay inversiones · Toca para empezar", script: "Gastos-Invertir" } : lib.avisoParada(motivo, t && t.generado, ahora);
 
   const cabecera = w.addStack();
   cabecera.centerAlignContent();
-  d.texto(cabecera, "INVERSIONES", 13, d.TINTA, true);
+  d.texto(cabecera, `INVERSIONES${deQuien}`, 13, d.TINTA, true);
   cabecera.addSpacer();
   d.botonActualizar(cabecera, t ? `act. ${lib.horaDatos(t.generado, ahora)}` : "sin datos");
 
   if (t && t.inversiones.length) {
-    const vivas = t.inversiones.filter((x) => x.valor > 0.005).sort((a, b) => b.valor - a.valor);
+    const vivas = t.inversiones.map((x) => (x.de ? { ...x, deQuien: PERSONAS[x.de] } : x)).filter((x) => x.valor > 0.005).sort((a, b) => b.valor - a.valor);
     const letra = alta ? 13 : 11;
     const detalle = alta && vivas.length <= 7; // con más, una línea cada una
     const caben = alta ? 12 : (grande ? 8 : 3) - (aviso && !grande ? 2 : 0);

@@ -1,16 +1,18 @@
 // panel-formulario-inv.js — las pantallas del panel para apuntar y corregir inversiones. inversiones() viaja como texto dentro del HTML, junto a pagina().
 const ESTILO = `
-.form .ajuste .largo{width:62%;font-weight:500}.form .ajuste input[type=date]{width:auto;-webkit-appearance:none;appearance:none;padding:0 12px;border-radius:12px;background:var(--pista);font-weight:500;text-align:center}.form .isin{text-transform:uppercase;letter-spacing:.04em}
+.form .ajuste .largo{width:62%;font-weight:500}.form .ajuste input:is([type=date],[type=month]){width:auto;-webkit-appearance:none;appearance:none;padding:0 12px;border-radius:12px;background:var(--pista);font-weight:500;text-align:center}.form .isin{text-transform:uppercase;letter-spacing:.04em}
 .elige{display:flex;align-items:center;justify-content:center;min-height:50px;border-radius:14px;background:var(--accion);color:#fff;font-weight:600}
 `;
 
 // Se ejecuta dentro de la página: solo puede usar lo que recibe y parseNumero, formatoNumero (gastos-lib).
-function inversiones({ h, justo, datos, pintar, dia, cola }) {
+// deQuien(modo): lo último que se sabe de esa persona. Cada una tiene las suyas; en las de los dos juntos solo se mira.
+function inversiones({ h, justo, datos, deQuien, pintar, dia, cola }) {
   let ficha = null; // la inversión que se está mirando
   let f = null; // lo escrito
   let numero = 0;
   let arriba = 0; // por dónde iba la página al abrirlo
-  const hay = () => datos().inversiones || { inversiones: [] };
+  const gente = () => datos().otros.filter((o) => o.modo !== "juntos");
+  const hay = () => (f && f.quien ? deQuien(f.quien) : datos()).inversiones || { inversiones: [] };
   const una = (nombre) => hay().inversiones.find((x) => x.nombre === nombre);
   const conSaldo = () => hay().inversiones.filter((x) => x.valor > 0.005);
   const apuntes = (nombre) => (hay().movimientos || []).filter((m) => m.nombre.toLowerCase() === nombre.toLowerCase());
@@ -24,7 +26,7 @@ function inversiones({ h, justo, datos, pintar, dia, cola }) {
   const ancho = (texto) => `${Math.max(1, texto.length) * 0.62 + 0.15}em`;
   const lleva = () => (f.que === "nueva" ? !!f.isin : !!(una(f.nombre) || {}).isin); // se compra por participaciones
 
-  const nuevo = (que, mas) => Object.assign({ clave: `${Date.now()}-${++numero}`, que, nombre: null, movimiento: null, euros: "", unidades: "", puesto: "", dia: hoy(), nuevoNombre: "", donde: "", tenia: null,
+  const nuevo = (que, mas) => Object.assign({ clave: `${Date.now()}-${++numero}`, ...(gente().length ? { quien: datos().modo } : {}), que, nombre: null, movimiento: null, euros: "", unidades: "", puesto: "", dia: hoy(), nuevoNombre: "", donde: "", tenia: null,
     texto: "", escribeIsin: "", isin: "", simbolo: "", fondo: "", precio: null, diaPrecio: null, sinIsin: false }, mas);
   function poner(lo) {
     if (!f && !ficha) arriba = window.scrollY;
@@ -37,6 +39,7 @@ function inversiones({ h, justo, datos, pintar, dia, cola }) {
   }
 
   function abrirNuevo() {
+    if (datos().modo === "juntos") return;
     const [sola, otra] = conSaldo();
     poner(nuevo(hay().inversiones.length ? "aportar" : "nueva", { nombre: ficha || (sola && !otra ? sola.nombre : null) }));
   }
@@ -117,7 +120,7 @@ function inversiones({ h, justo, datos, pintar, dia, cola }) {
   const TITULO = { aportar: "Inversiones", vender: "Inversiones", nueva: "Inversiones", corregir: "Lo que tienes", renombrar: "Nombre y sitio", editar: "Corregir apunte" };
   function verFicha(aviso) {
     const x = una(ficha);
-    const suyos = apuntes(ficha).slice().sort((a, b) => (a.dia < b.dia ? 1 : -1));
+    const suyos = apuntes(ficha).slice().reverse().sort((a, b) => (a.dia === b.dia ? 0 : a.dia < b.dia ? 1 : -1)); // en el mismo día, el último apuntado delante
     const color = (n) => (Math.round(n) === 0 ? "" : n < 0 ? "mal" : "bien");
     const signo = (n) => `${n > 0.004 ? "+" : ""}${justo(n)}`;
     return h`<div class="form"><header><button data-ir="i.cerrar:">Cerrar</button><h1>${x.nombre}</h1><span style="width:64px"></span></header><main>${aviso}
@@ -135,10 +138,14 @@ function inversiones({ h, justo, datos, pintar, dia, cola }) {
     const suelto = ["aportar", "vender", "nueva"].includes(f.que);
     return h`<div class="form"><header><button data-ir="i.cerrar:">Cancelar</button><h1>${TITULO[f.que]}</h1>${aplica && !soloBorrar ? h`<a class="guardar" id="i-guardar" href="#" data-pide="i.guardar">${listo}</a>` : h`<span style="width:74px"></span>`}</header>
       <main>${f.error ? h`<div class="aviso fallo" role="alert">${f.error}</div>` : ""}
-      ${suelto ? h`<div class="partes">${[["aportar", "Aportar"], ["vender", "Vender"], ["nueva", "Nueva"]].map(([v, t]) => h`<a data-ir="i.que:${v}" role="button" class="${v === f.que ? "si" : ""}">${t}</a>`)}</div>` : f.que === "corregir" || f.que === "editar" ? h`<p class="q" style="margin:0 6px 10px">${f.nombre}</p>` : ""}
-      ${cuerpo()}${f.fallida ? h`<a class="quitar" href="#" data-pide="i.descartar" style="background:none;color:var(--mal)">No apuntarlo</a>` : ""}</main>
+      ${suelto ? h`<div class="partes">${[["aportar", "Aportar"], ["vender", "Vender"], ["nueva", "Nueva"]].map(([v, t]) => h`<a data-ir="i.que:${v}" role="button" class="${v === f.que ? "si" : ""}">${t}</a>`)}</div>` : f.que === "corregir" || f.que === "editar" ? h`<p class="q" style="margin:0 14px 10px">${f.nombre}</p>` : ""}
+      ${deQuienSon()}${cuerpo()}${f.fallida ? h`<a class="quitar" href="#" data-pide="i.descartar" style="background:none;color:var(--mal)">No apuntarlo</a>` : ""}</main>
       ${aplica && !soloBorrar ? h`<div class="pie"><a id="i-guardar2" href="#" data-pide="i.guardar">${listo}</a></div>` : ""}</div>`;
   }
+
+  const suNombre = () => (gente().find((o) => o.modo === f.quien) || {}).nombre;
+  // De quién son, si hay dos personas; y qué va a pasar con la primera.
+  const deQuienSon = () => (!f.quien ? "" : h`${hay().empezar ? h`<div class="aviso">La primera vez, tu Excel cambia un poco.<small>Se le añaden tres pestañas para las de ${suNombre()} y, si puede, las enlaza con sus hojas del año. Tarda un poco.</small></div>` : ""}<p class="q" style="margin:0 14px 10px">De ${suNombre()}</p>`);
 
   const falta = (texto) => { f.error = texto; f.guardando = false; f.buscando = false; pintar(); window.scrollTo(0, 0); return null; };
   const conNombre = () => { const x = una(ficha); return { nombre: x.nombre, nuevoNombre: x.nombre, donde: x.donde || "" }; };
@@ -152,9 +159,10 @@ function inversiones({ h, justo, datos, pintar, dia, cola }) {
       poner({ ...p, nombre, que: p.que === "borrar" ? "editar" : p.que, error: x.fallo, fallida: true, guardando: false });
       if (p.sinTocar === false) f.antes = null; }, // lo escrito aún no está en el Excel: guardarlo igual sigue siendo un cambio
   };
+  const SIN_FONDO = { sinIsin: false, isin: "", simbolo: "", fondo: "", precio: null, diaPrecio: null };
   const CAMBIAR = {
-    que: (v) => { f.que = v; if (v === "nueva") Object.assign(f, { nuevoNombre: "", donde: "", isin: "", sinIsin: false }); if (v === "vender" && !conSaldo().some((x) => x.nombre === f.nombre)) f.nombre = null; }, cual: (v) => { f.nombre = v; }, tenia: (v) => { f.tenia = v === "si"; if (f.tenia) f.dia = hoy(); },
-    sinIsin: () => { f.sinIsin = true; }, otra: () => { Object.assign(f, { sinIsin: false, isin: "", simbolo: "", fondo: "", precio: null }); }, borrar: () => { f.borrar = !f.borrar; },
+    que: (v) => { f.que = v; if (v === "nueva") Object.assign(f, { nuevoNombre: "", donde: "" }, SIN_FONDO); if (v === "vender" && !conSaldo().some((x) => x.nombre === f.nombre)) f.nombre = null; }, cual: (v) => { f.nombre = v; }, tenia: (v) => { f.tenia = v === "si"; if (f.tenia) f.dia = hoy(); },
+    sinIsin: () => { f.sinIsin = true; }, otra: () => { Object.assign(f, SIN_FONDO); }, borrar: () => { f.borrar = !f.borrar; },
   };
   function tocar(que, v) {
     if (TOCAR[que]) return TOCAR[que](v);
@@ -176,7 +184,8 @@ function inversiones({ h, justo, datos, pintar, dia, cola }) {
   // Lo que se cuenta mientras se envía.
   function contar() {
     const cuanto = leer(f.euros) !== null ? justo(leer(f.euros)) : leerPartes(f.unidades) !== null ? `${partes(leerPartes(f.unidades))} participaciones` : "";
-    return { aportar: `Aportación · ${f.nombre}: ${cuanto}`, vender: `Venta · ${f.nombre}: ${cuanto}`, nueva: `Nueva inversión · ${f.nuevoNombre}`, corregir: `Corregir ${f.nombre}`, renombrar: `Cambiar el nombre de ${f.nombre}`, editar: `Cambiar un apunte de ${f.nombre}`, borrar: `Borrar un apunte de ${f.nombre}` }[f.que];
+    const texto = { aportar: `Aportación · ${f.nombre}: ${cuanto}`, vender: `Venta · ${f.nombre}: ${cuanto}`, nueva: `Nueva inversión · ${f.nuevoNombre}`, corregir: `Corregir ${f.nombre}`, renombrar: `Cambiar el nombre de ${f.nombre}`, editar: `Cambiar un apunte de ${f.nombre}`, borrar: `Borrar un apunte de ${f.nombre}` }[f.que];
+    return f.quien && f.quien !== gente()[0].modo ? `${texto} (${suNombre()})` : texto; // la primera de la lista es quien lleva este iPhone
   }
 
   function motivo() {
@@ -205,7 +214,7 @@ function inversiones({ h, justo, datos, pintar, dia, cola }) {
       f.error = null;
       const boton = document.getElementById("i-buscar");
       if (boton) boton.textContent = "Buscando…";
-      return enlace("buscar", { clave: f.clave, isin: f.escribeIsin });
+      return enlace("buscar", { clave: f.clave, isin: f.escribeIsin, ...(f.quien ? { quien: f.quien } : {}) });
     }
     const { clave } = f;
     f.guardando = true;

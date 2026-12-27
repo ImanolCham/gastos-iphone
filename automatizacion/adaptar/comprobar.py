@@ -165,7 +165,7 @@ def comprobar(original, ficha, adaptado):
                 fallos.append(f"El iPhone no ofrece sus categorías: {r['menu']}")
             for h, resumen in r["resumenes"].items():
                 c = letra(mes[1] + 1)
-                de = lambda texto: con[h].get(f"{c}{fila(con[h], texto)}", 0)
+                de = lambda texto: dif(0, con[h].get(f"{c}{fila(con[h], texto)}"))  # si da error, ya está en la lista de arriba
                 lee = {"ingresos": (resumen["ingresos"], de("INGRESOS")), "gastos": (resumen["gastos"], de("TOTAL GASTO"))}
                 for b in ficha["barras"]:
                     lee[b["etiqueta"]] = resumen[b["clave"]]["gastado"], sum(de(t) for t in b["categorias"] + b["leidas"])

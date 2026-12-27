@@ -88,7 +88,7 @@ function redondear(n) {
 function parseNumero(texto) {
   if (typeof texto === "number") return texto;
   // El punto pegado a unas letras es de la abreviatura de la moneda («Fr. 14.30», «14.30 Fr.»), no un separador.
-  let s = String(texto).replace(/\p{L}+\.?/gu, "").replace(/[^\d,.\-]/g, "");
+  let s = String(texto).replace(/\p{L}+\.?/gu, "").replace(/[^\d,.-]/g, "");
   const coma = s.lastIndexOf(",");
   const punto = s.lastIndexOf(".");
   if (coma >= 0 && punto >= 0) {
@@ -210,11 +210,11 @@ function opcionDirecta(r, otro, manual) {
 // Al añadir desde una barra del widget: lo que se apunta de un toque. Cada categoría de la barra con el reparto que más usas en
 // ella y, si caben, sus otros repartos.
 function opcionesBarra(categorias, rapidas, otro) {
-  const suyas = categorias.filter((c) => CATEGORIAS_MENU.includes(c));
+  const suyas = categorias.map(categoriaActual).filter((c) => CATEGORIAS_MENU.includes(c));
   const normales = suyas.flatMap((categoria) => (permiteReparto(categoria, true)
     ? ["todo", ...(otro ? ["medias", "suyo"] : [])].map((o) => ({ categoria, ...repartoDesdeOpcion(o, { otro }) }))
     : [{ categoria, ...repartoPorDefecto(categoria, !otro) }]));
-  const opciones = rapidas.filter((r) => suyas.includes(r.categoria) && repartoVale(r, otro)).concat(normales)
+  const opciones = rapidas.map(conCategoriaActual).filter((r) => suyas.includes(r.categoria) && repartoVale(r, otro)).concat(normales)
     .map((r) => opcionDirecta(r, otro, true))
     .filter((o, i, todas) => todas.findIndex((x) => x.etiqueta === o.etiqueta) === i);
   const primeras = opciones.filter((o, i) => opciones.findIndex((x) => x.categoria === o.categoria) === i);
@@ -235,7 +235,7 @@ function opcionesMenu({ sugerida = null, ultimo = null, rapidas = [], manual = f
     poner(primera.reparto ? primera : sola(primera.categoria, " (última vez)"));
     if (primera.reparto && permiteReparto(primera.categoria, manual)) poner(sola(primera.categoria, OTRO_REPARTO));
   }
-  for (const r of rapidas.filter((x) => repartoVale(x, otro)).slice(0, MAXIMO_RAPIDAS)) poner(opcionDirecta(r, otro, manual));
+  for (const r of rapidas.map(conCategoriaActual).filter((x) => repartoVale(x, otro)).slice(0, MAXIMO_RAPIDAS)) poner(opcionDirecta(r, otro, manual));
   const conReparto = new Set(arriba.map((o) => o.categoria));
   for (const c of todas) poner(sola(c, conReparto.has(c) && permiteReparto(c, manual) ? OTRO_REPARTO : ""));
   return arriba;
@@ -319,7 +319,8 @@ function repartoVale(r, otro) {
 
 // Categoría y reparto de la última vez en ese comercio, si siguen valiendo; con categoria, solo si era esa.
 function repartoRecordado(repartos, comercio, otro, categoria = null) {
-  const r = (repartos || {})[claveRegla(comercio)];
+  const suyo = (repartos || {})[claveRegla(comercio)];
+  const r = suyo && Object.assign({}, suyo, { categoria: categoriaActual(suyo.categoria) });
   return r && (!categoria || r.categoria === categoria) && repartoVale(r, otro) ? r : null;
 }
 
@@ -346,6 +347,14 @@ function calcularPartes(pago) {
   }
   const n = Math.max(1, parseInt(pago.personas, 10) || 1);
   return { miParte: importe / n, parteOtra: pago.otra_incluida ? importe / n : 0 };
+}
+
+// El pago con otro importe. Si alguien puso su parte a mano se queda como estaba, con el signo del total: no puede ser más que él.
+function conImporte(pago, importe) {
+  const fija = pago.mi_parte_fija;
+  if (fija === null || fija === undefined) return { ...pago, importe };
+  if (Math.abs(fija) > Math.abs(importe)) throw new Error(`Tu parte (${formatoImporte(Math.abs(fija), pago.moneda || "EUR")}) no puede ser más que el total. Cambia antes cómo se reparte.`);
+  return { ...pago, importe, mi_parte_fija: importe < 0 ? -Math.abs(fija) : Math.abs(fija) };
 }
 
 function dos(n) {
@@ -408,7 +417,7 @@ function fusionarPagos(lista) {
     const actual = porId.get(p.id);
     if (!actual || (actual.provisional && !p.provisional)) porId.set(p.id, p);
   }
-  return Array.from(porId.values());
+  return Array.from(porId.values(), (p) => (deAntes[p.categoria] ? Object.assign({}, p, { categoria: deAntes[p.categoria] }) : p));
 }
 
 function formatoNumero(n, decimales) {
@@ -518,6 +527,15 @@ function viajeDeMoneda(moneda, viajes) {
   return (viajes || {})[moneda] || null;
 }
 
+// Los pagos que faltan en lo último que se leyó del Excel: los que esperan en el iPhone y los que se enviaron después (yaEnviado), que si no
+// desaparecerían hasta volver a leerlo. resumen.quitados: los que entonces ya se habían enviado y no contaban, porque se borraron a propósito.
+function sinLeer(pagos, enviados, resumen, ahora) {
+  const { quitados } = resumen || {}; // lo guardado por una versión anterior no lo dice
+  const despues = (p) => !!quitados && !quitados.includes(p.id) && p.id.startsWith(prefijoMes(ahora)) && mesDe(new Date(p.fecha)) === mesDe(ahora);
+  return pagos.map((p) => (!estaEnviado(p, (enviados || {})[p.id]) ? p : despues(p) ? Object.assign({}, p, { yaEnviado: true }) : null)).filter(Boolean);
+}
+
+// pagos: los de sinLeer.
 function totalesWidget(resumen, pagos, mes) {
   const r = resumen && resumen.mes === mes ? resumen : null;
   const ultimo = resumen || {}; // al empezar un mes, hasta que se lee: los límites y el objetivo son los de siempre, no los de fábrica
@@ -533,12 +551,13 @@ function totalesWidget(resumen, pagos, mes) {
   };
   for (const b of BARRAS) {
     const x = ultimo[b.clave] || {};
-    t[b.clave] = { gastado: r ? numero(x.gastado) : 0, limite: x.limite ? numero(x.limite) : b.limite };
+    const limite = x.limite === null || x.limite === undefined ? NaN : Number(x.limite);
+    t[b.clave] = { gastado: r ? numero(x.gastado) : 0, limite: Number.isFinite(limite) ? limite : b.limite }; // 0: sin límite
   }
   const incluidos = new Set(r ? r.incluidos || [] : []);
   for (const p of fusionarPagos(pagos)) {
     if (p.eliminado || !p.fecha || mesDe(new Date(p.fecha)) !== mes || incluidos.has(p.id)) continue;
-    t.pendientes += 1;
+    if (!p.yaEnviado) t.pendientes += 1;
     if (p.categoria === SIN_CATEGORIA) {
       t.sinCategoria += 1;
       continue; // en el aire: no cuenta en ningún sitio hasta que se clasifique
@@ -564,8 +583,7 @@ function avisoLimite(resumen, pagos, pago, enviados, ahora) {
   const b = BARRAS.find((x) => x.categorias.includes(pago.categoria));
   if (!b || !resumen || resumen.mes !== mes || mesDe(new Date(pago.fecha)) !== mes) return null;
   if (pago.eliminado || titular(pago, null) || !(pago.importe > 0) || (pago.moneda && pago.moneda !== "EUR")) return null;
-  // Lo ya enviado antes de leer el resumen y que no está en él se borró del Excel a propósito.
-  const cuentan = pagos.filter((p) => p.id === pago.id || !esFinal((enviados || {})[p.id]) || p.fecha > resumen.generado);
+  const cuentan = pagos.filter((p) => p.id === pago.id).concat(sinLeer(pagos.filter((p) => p.id !== pago.id), enviados, resumen, ahora));
   const { gastado, limite } = totalesWidget(resumen, cuentan, mes)[b.clave];
   if (!(limite > 0) || gastado < limite * 0.8) return null;
   const euros = (n) => formatoImporte(Math.round(n), "EUR");
@@ -676,10 +694,17 @@ function parseCsvBce(texto, fechaIso) {
   return mejor ? mejor[1] : null;
 }
 
-// Excel ejecuta como fórmula lo que empieza por = + - @: el apóstrofo hace que se quede como texto.
+// ¿Excel lo tomaría por una fórmula, una fecha, una hora o una cifra? Un «24/7» acaba siendo 46227. Un número entero da igual: se lee como se escribió.
+// Va también dentro de la página (losNombres): solo puede usar lo de aquí.
+function noEsTexto(texto) {
+  const MES = "(?:ene(?:ro)?|jan(?:uary)?|feb(?:rero|ruary)?|mar(?:zo|ch)?|a[bp]r(?:il)?|mayo?|jun(?:io|e)?|jul(?:io|y)?|ago(?:sto)?|aug(?:ust)?|sep(?:t|tiembre|tember)?|oct(?:ubre|ober)?|nov(?:iembre|ember)?|dic(?:iembre)?|dec(?:ember)?)";
+  const Y = "(?:[\\s/.,-]|\\bde\\b)*";
+  return new RegExp(`^\\s*(?:[=+\\-@]|(?:0\\d+|(?!\\d+\\s*$)[^\\p{L}]*\\d[^\\p{L}]*|\\d+e\\d+|\\d[\\d:.]*\\s?[ap]\\.?\\s?m?\\.?|(?=.*\\d)(?:\\d+${Y})?${MES}(?:${Y}\\d+)*|true|false|verdadero|falso)\\s*$)`, "iu").test(texto);
+}
+// El apóstrofo hace que se quede como texto.
 function textoCelda(texto) {
   const s = String(texto === null || texto === undefined ? "" : texto);
-  return /^\s*[=+\-@]/.test(s) ? `'${s}` : s;
+  return noEsTexto(s) ? `'${s}` : s;
 }
 
 function filaTabla(pago, cambio, notasExtra = [], quien = "") {
@@ -703,7 +728,7 @@ function filaTabla(pago, cambio, notasExtra = [], quien = "") {
     "Importe €": importe, "Reparto": titular(pago, null) ? "Todo mío" : pago.reparto, "Personas": pago.personas,
     "Otra persona incluida": pago.otra_incluida ? "Sí" : "No", "Mi parte fija €": fija, "Moneda": pago.moneda || "EUR",
     "Importe original": pago.importe === null || pago.importe === undefined ? "" : pago.importe,
-    "Origen": pago.origen, "Nota": notas.join("; "), "Quién": textoCelda(titular(pago, quien)),
+    "Origen": pago.origen, "Nota": textoCelda(notas.join("; ")), "Quién": textoCelda(titular(pago, quien)),
   };
   return COLUMNAS.map((c) => (CALCULADAS.includes(c) ? null : v[c]));
 }
@@ -723,6 +748,11 @@ function esFinal(estado) {
   return String(estado || "").startsWith("final");
 }
 
+// Está en el Excel o lo estuvo, aunque sea sin categoría porque aún no se ha contestado.
+function estaEnviado(p, estado) {
+  return esFinal(estado) || (!!estado && !!p.provisional);
+}
+
 function estadoEnviado(pago) {
   if (pago.provisional) return "provisional";
   return pago.correccion ? `final:${pago.correccion}` : "final";
@@ -732,6 +762,12 @@ function necesitaEnvio(p, estado, ahora, minutosHuerfano = 10) {
   const corregir = !p.provisional && !!p.correccion && estado !== estadoEnviado(p);
   if ((esFinal(estado) && !corregir) || (estado === "provisional" && p.provisional)) return false;
   return !(p.provisional && ahora - new Date(p.fecha) < minutosHuerfano * 60000);
+}
+
+// Falta en el Excel, o allí está como antes de cambiarlo en el iPhone. También los que aún están esperando a que se conteste.
+function porEnviar(p, enviados) {
+  const estado = (enviados || {})[p.id];
+  return !estado || necesitaEnvio(p, estado, 0);
 }
 
 function hayQueEnviar(pagos, enviados, ahora) {
@@ -804,6 +840,24 @@ function idsPorArreglar(tabla) {
   return cambios;
 }
 
+// En las demás tablas (botes, inversiones y patrimonio), lo mismo pero sin escribir nada: al leerlas, a la fila que no tiene ID o repite el de otra se
+// le da uno, que sale de lo que dice (dice) y es siempre el mismo mientras nadie la cambie. sinId: falta escribírselo, antes de tocar nada (gastos-cartera).
+const huella = (t) => ([...t].reduce((h, c) => (Math.imul(h, 31) + c.codePointAt(0)) | 0, 7) >>> 0).toString(36);
+function conIdPropio(filas, dice) {
+  const usados = new Set(filas.map((x) => x.id));
+  const vistos = new Set([""]);
+  return filas.map((x) => {
+    const suyo = !vistos.has(x.id);
+    vistos.add(x.id);
+    if (suyo) return x;
+    const base = x.id || `mano${huella(JSON.stringify(dice(x)))}`;
+    let n = x.id ? 2 : 1;
+    while (usados.has(`${base}-${n}`)) n++;
+    usados.add(`${base}-${n}`);
+    return Object.assign({}, x, { id: `${base}-${n}`, sinId: true });
+  });
+}
+
 // Filas con pago pero sin la columna calculada «Mes», y una buena (la última) de la que copiar las fórmulas.
 function filasSinFormulas(tabla) {
   let origen = null;
@@ -816,9 +870,17 @@ function filasSinFormulas(tabla) {
   return { origen, rotas };
 }
 
+// Al abrir el panel se comparan los mismos rótulos miles de veces: cada uno se limpia una sola.
+const yaLimpias = new Map();
 function normalizarEtiqueta(t) {
-  return String(t === null || t === undefined ? "" : t).normalize("NFD").replace(/[̀-ͯ]/g, "")
-    .toUpperCase().trim().replace(/:$/, "").trim().replace(/\s+/g, " ");
+  let limpia = yaLimpias.get(t);
+  if (limpia === undefined) {
+    limpia = String(t === null || t === undefined ? "" : t).normalize("NFD").replace(/[̀-ͯ]/g, "")
+      .toUpperCase().trim().replace(/:$/, "").trim().replace(/\s+/g, " ");
+    if (yaLimpias.size > 5000) yaLimpias.clear();
+    yaLimpias.set(t, limpia);
+  }
+  return limpia;
 }
 
 function buscarFila(valores, candidatos) {
@@ -880,6 +942,8 @@ function filasDeGasto(valores) {
 
 // «GASTO COSAS DEL HOGAR» → «Cosas del hogar»; las siglas se quedan como están («IA»).
 function etiquetaFila(nombre) {
+  const suya = escritas[normalizarEtiqueta(nombre)];
+  if (suya) return suya;
   const palabras = nombre.trim().replace(/:$/, "").toUpperCase().replace(/^GASTOS? /, "").trim().split(/\s+/);
   const t = palabras.map((p) => (p.length <= 3 && !["Y", "A", "E", "O", "DE", "DEL", "LA", "EL", "EN", "LUZ", "REV"].includes(p) ? p : p.toLowerCase())).join(" ");
   return t === "icloud" ? "iCloud" : t.charAt(0).toUpperCase() + t.slice(1);
@@ -1061,7 +1125,7 @@ const MONEDAS_HABLADAS = [[/^(€|EUROS?|EUR)$/, "EUR"], [/^(\$|DOLAR(ES)?|USD)$
 
 // «12 euros con 50 en cena a medias» → { importe, moneda, comercio, medias }. null si no hay importe.
 function gastoHablado(texto) {
-  let palabras = String(texto || "").replace(/(\d)([€$£¥])/g, "$1 $2").replace(/([€$£¥])(\d)/g, "$2 $1").trim().split(/\s+/);
+  const palabras = String(texto || "").replace(/(\d)([€$£¥])/g, "$1 $2").replace(/([€$£¥])(\d)/g, "$2 $1").trim().split(/\s+/);
   const sinTilde = (p) => String(p || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/[.,;:]+$/, "");
   const monedaDe = (p) => (MONEDAS_HABLADAS.find(([re]) => re.test(sinTilde(p))) || [])[1];
   const cifra = (p) => (/^\d[\d.,:]*$/.test(p || "") ? parseNumero(p.replace(/[.,:]+$/, "").replace(":", ",")) : null);
@@ -1142,6 +1206,92 @@ function usarFicha(ficha) {
     filas: b.categorias.concat(b.leidas || []).map(fila), limite: b.limite || null })));
 }
 
+// ---- Los nombres que cada uno cambia en las preguntas del principio (gastos-cuestionario): { campo: { nombre: null si es el de siempre,
+// antes: [los que tuvo] } }. En el Excel las fórmulas suman también los de siempre y los de antes, así que lo ya apuntado cuenta igual.
+const CAMPOS = {
+  comida: { categoria: "Compra comida", rotulo: "GASTO COMIDA", fila: "comida", barra: "comida" }, ocio: { categoria: "Ocio", rotulo: "GASTOS OCIO MEDIA", fila: "ocio", barra: "ocio" },
+  gasolina: { categoria: "Gasolina", rotulo: "GASTOS GASOLINA", fila: "gasolina" }, transporte: { categoria: "Transporte", rotulo: "GASTO COCHE Y TRANSPORTE", fila: "coche" },
+  casa: { categoria: "Cosas de la casa", rotulo: "GASTO COSAS DEL HOGAR", fila: "hogar", barra: "hogar" }, ropa: { categoria: "Ropa", rotulo: "GASTOS ROPA", fila: "ropa", barra: "ropa" },
+  cuidado: { categoria: "Cuidado personal", rotulo: "GASTOS CUIDADO PERSONAL", fila: "cuidado" }, peluqueria: { categoria: "Peluquería", rotulo: "GASTOS PELUQUERÍA/PELO", fila: "peluqueria" },
+  extras: { categoria: "Extras", rotulo: "GASTOS EXTRA", fila: "extras", barra: "extras" }, viajes: { categoria: "Viajes", rotulo: "GASTO FUTURO VIAJE", gastado: "GASTOS VIAJES" },
+  alquiler: { rotulo: "GASTO ALQUILER", fila: "alquiler" }, internet: { rotulo: "GASTOS WIFI", fila: "wifi" }, luz: { rotulo: "GASTOS ELEC Y AGUA", fila: "luz" }, movil: { rotulo: "GASTO MOVIL", fila: "movil" },
+};
+const DE_SIEMPRE = [CATEGORIAS_MENU, CATEGORIAS_CASA, CATEGORIAS_REPARTO, CATEGORIAS_APARTE, PISTAS].map((lista) => [lista, lista.slice()]);
+const [BARRAS_DE_SIEMPRE, FILAS_DE_SIEMPRE, CATEGORIAS_DE_SIEMPRE] = [BARRAS.map((b) => ({ ...b })), { ...FILAS_RESUMEN }, { ...CATEGORIA_DE_FILA }];
+let nombrados = {}; // los que están puestos
+let deAntes = {}; // categoría de siempre, o de antes → la de ahora
+let escritas = {}; // fila del Excel → su nombre, tal como se escribió
+let [filasDeAntes, botesDeAntes] = [{}, {}]; // como deAntes, con las filas del Excel y los dos botes de siempre
+
+const CASILLA_NOMBRES = "T2"; // en Movimientos, encima del resumen por mes
+function leerNombresPuestos(texto) {
+  try { return Object.fromEntries(Object.entries(JSON.parse(texto)).filter(([campo, x]) => CAMPOS[campo] && x && Array.isArray(x.antes))); } catch (e) { return {}; }
+}
+const suNombre = (campo, nombres = nombrados) => ((nombres || {})[campo] || {}).nombre || null;
+const enFila = (nombre, delante = "GASTO") => `${delante} ${nombre.toUpperCase()}`;
+// La fila de un campo en las hojas de año y en Presupuesto. gastado: la de lo que se paga con el bote de viajes.
+function rotuloDe(campo, nombres = nombrados, gastado = false) {
+  const nombre = suNombre(campo, nombres);
+  if (gastado) return nombre ? enFila(nombre, "GASTOS") : CAMPOS[campo].gastado;
+  return nombre ? enFila(nombre, campo === "viajes" ? "GASTO FUTURO" : "GASTO") : CAMPOS[campo].rotulo;
+}
+// El de viajes y el de móvil, en la hoja «Botes».
+function boteDe(campo, nombres = nombrados) {
+  const n = suNombre(campo, nombres);
+  return !n ? `Bote de ${campo === "viajes" ? "viajes" : "móvil"}` : /^BOTE\b/.test(normalizarEtiqueta(n)) ? n : `Bote de ${n}`;
+}
+const comoSeLlamo = (campo, nombres) => [CAMPOS[campo].categoria, suNombre(campo, nombres), ...(((nombres || {})[campo] || {}).antes || [])].filter(Boolean);
+// Todas las categorías que son ese campo: la de siempre, la de ahora y las de antes. Para las sumas del Excel, que no distingue mayúsculas: «Ocio» y «ocio» son una.
+const mismoTexto = (a, b) => a.toUpperCase() === b.toUpperCase();
+const categoriasDe = (campo, nombres = nombrados) => comoSeLlamo(campo, nombres).filter((c, i, todas) => todas.findIndex((x) => mismoTexto(x, c)) === i);
+const categoriaDe = (campo, nombres = nombrados) => suNombre(campo, nombres) || CAMPOS[campo].categoria;
+const categoriaActual = (categoria) => deAntes[categoria] || categoria;
+const boteActual = (nombre) => botesDeAntes[nombre] || nombre;
+// Lo que guarda el iPhone con el nombre que tenía entonces, con el de ahora: así da igual cuándo se guardó y si algo se cortó.
+const conCategoriaActual = (r) => (deAntes[r.categoria] ? { ...r, categoria: deAntes[r.categoria] } : r);
+const fijosActuales = (fijos) => fijos.map((f) => ({ ...f, pago: conCategoriaActual(f.pago) }));
+const barrasActuales = (barras) => (barras || []).map((b) => (b.fila && filasDeAntes[b.fila] ? { ...b, fila: filasDeAntes[b.fila], etiqueta: etiquetaFila(filasDeAntes[b.fila]) } : b));
+
+// Se puede llamar otra vez con otros: siempre parte de los de siempre. No vale para un Excel adaptado.
+function usarNombres(nombres) {
+  for (const [lista, copia] of DE_SIEMPRE) lista.splice(0, lista.length, ...copia);
+  BARRAS.splice(0, BARRAS.length, ...BARRAS_DE_SIEMPRE.map((b) => ({ ...b })));
+  Object.assign(FILAS_RESUMEN, FILAS_DE_SIEMPRE);
+  Object.assign(CATEGORIA_DE_FILA, CATEGORIAS_DE_SIEMPRE);
+  hojaMov = "Movimientos";
+  [nombrados, deAntes, escritas, equivale, filasDeAntes, botesDeAntes] = [nombres || {}, {}, {}, {}, {}, {}];
+  if (!Object.keys(nombrados).length) return;
+  for (const [campo, { categoria, rotulo, fila, barra }] of Object.entries(CAMPOS)) {
+    const nombre = suNombre(campo);
+    if (nombre) escritas[normalizarEtiqueta(rotuloDe(campo))] = campo === "viajes" ? `Futuro ${nombre}` : nombre;
+    if (campo === "viajes" && nombre) escritas[normalizarEtiqueta(rotuloDe(campo, nombrados, true))] = nombre;
+    if (fila) FILAS_RESUMEN[fila] = [...new Set([rotuloDe(campo), rotulo])];
+    if (barra && nombre) BARRAS.find((b) => b.clave === barra).etiqueta = nombre;
+    for (const n of [null, ...((nombrados[campo] || {}).antes || [])]) {
+      const era = { [campo]: { nombre: n } };
+      for (const gastado of campo === "viajes" ? [false, true] : [false]) filasDeAntes[normalizarEtiqueta(rotuloDe(campo, era, gastado))] = normalizarEtiqueta(rotuloDe(campo, nombrados, gastado));
+      if (campo === "viajes" || campo === "movil") botesDeAntes[boteDe(campo, era)] = boteDe(campo);
+    }
+    if (!categoria) continue;
+    const ahora = categoriaDe(campo);
+    for (const c of comoSeLlamo(campo, nombrados)) if (c !== ahora) deAntes[c] = ahora;
+    if (ahora === categoria) continue;
+    const cambiar = (lista) => lista.forEach((c, i) => { if (c === categoria) lista[i] = ahora; });
+    for (const lista of [CATEGORIAS_MENU, CATEGORIAS_CASA, CATEGORIAS_REPARTO, CATEGORIAS_APARTE]) cambiar(lista);
+    for (const b of BARRAS) b.categorias = b.categorias.map((c) => (c === categoria ? ahora : c));
+    if (CATEGORIA_DE_FILA[fila]) CATEGORIA_DE_FILA[fila] = ahora;
+    PISTAS.forEach(([c, re], i) => { if (c === categoria) PISTAS[i] = [ahora, re]; });
+  }
+  equivale = { ...deAntes };
+  // Si otro lleva ahora un nombre que fue de este, es el de ahora.
+  for (const mapa of [filasDeAntes, botesDeAntes]) for (const ahora of Object.values(mapa)) delete mapa[ahora];
+  // Las barras que suman dos cosas llevan los dos nombres, si se ha cambiado alguno.
+  for (const [clave, suyos] of [["transporte", { gasolina: "Gasolina", transporte: "Transporte" }], ["cuidado", { cuidado: "Cuidado", peluqueria: "Peluquería" }]]) {
+    const campos = Object.keys(suyos);
+    if (campos.some((c) => suNombre(c))) BARRAS.find((b) => b.clave === clave).etiqueta = campos.map((c) => suNombre(c) || suyos[c]).join(" y ");
+  }
+}
+
 function hojaMovimientos() {
   return hojaMov;
 }
@@ -1189,11 +1339,11 @@ function copiasSobrantes(archivos, libro) {
 // [{ etiqueta, gastado, limite, diferencia, categorias }] a dibujar. limite null: sin barra, solo la cifra. En el mediano caben
 // dos. categorias: las que suman en ella, para añadir un gasto al tocarla.
 function barrasVisibles(eleccion, t, grande, personas = 1) {
-  const elegidas = eleccion && eleccion.length ? eleccion : BARRAS;
+  const elegidas = eleccion && eleccion.length ? barrasActuales(eleccion) : BARRAS;
   const lista = elegidas.map((e) => {
     if (e.clave) {
-      const { categorias = [] } = BARRAS.find((b) => b.clave === e.clave) || {};
-      return t[e.clave] && Object.assign({ etiqueta: e.etiqueta, categorias }, t[e.clave], diferencia(t, categorias));
+      const { categorias = [], etiqueta = e.etiqueta } = BARRAS.find((b) => b.clave === e.clave) || {};
+      return t[e.clave] && Object.assign({ etiqueta, categorias }, t[e.clave], { limite: t[e.clave].limite || null }, diferencia(t, categorias));
     }
     if (!(e.fila in t.filas)) return null; // esa pestaña no tiene la fila
     const clave = Object.keys(CATEGORIA_DE_FILA).find((k) => FILAS_RESUMEN[k].map(normalizarEtiqueta).includes(e.fila));
@@ -1204,13 +1354,16 @@ function barrasVisibles(eleccion, t, grande, personas = 1) {
   return lista.slice(0, grande ? MAXIMO_BARRAS : 2);
 }
 
-// Sin categoría en el iPhone y no arreglados ya a mano en el Excel (tabla null: sin conexión, no se mira).
-function pendientesDeClasificar(pagos, tabla) {
+// Sin categoría en el iPhone y no arreglados ya a mano en el Excel, donde se pueden haber clasificado o borrado. enviados: los que había al leer la
+// tabla. Con tabla null no se ha leído: de los borrados, los que ya se sabían (resumen.quitados).
+function pendientesDeClasificar(pagos, tabla, enviados, resumen = null) {
   const enExcel = new Map((tabla || []).filter((f) => f.id).map((f) => [String(f.id), f]));
+  const quitados = (resumen && resumen.quitados) || [];
   return fusionarPagos(pagos).filter((p) => {
     if (!p.provisional && p.categoria !== SIN_CATEGORIA) return false;
     const fila = enExcel.get(p.id);
-    return !fila || fila.categoria === SIN_CATEGORIA;
+    if (fila) return fila.categoria === SIN_CATEGORIA;
+    return porEnviar(p, enviados) || !(tabla || quitados.includes(p.id));
   });
 }
 
@@ -1249,7 +1402,7 @@ function pagoDesdeFila(f, guardado) {
 // enviado. tabla null: sin conexión.
 function listaRevision(pagos, tabla, enviados, ahora, quien = "", principal = quien) {
   const enIphone = new Map(fusionarPagos(pagos).map((p) => [p.id, p]));
-  const porEnviar = (p) => !p.provisional && necesitaEnvio(p, (enviados || {})[p.id], ahora);
+  const cambiado = (p) => !p.provisional && porEnviar(p, enviados);
   const lista = [];
   const enExcel = new Set();
   for (const f of tabla || []) {
@@ -1260,14 +1413,14 @@ function listaRevision(pagos, tabla, enviados, ahora, quien = "", principal = qu
     const de = f.quien || principal;
     // De la otra persona, solo lo que se le apuntó desde este iPhone y sigue siendo todo suyo.
     const suyo = de !== quien && !!p && titular(p, quien) === de && f.reparto === "Todo mío";
-    if (p && porEnviar(p) && (de === quien || suyo)) lista.push(p);
+    if (p && cambiado(p) && (de === quien || suyo)) lista.push(p);
     else if (de === quien) lista.push(pagoDesdeFila(f, p));
     else if (suyo) lista.push(Object.assign(pagoDesdeFila(f, p), { reparto: p.reparto }));
   }
   for (const p of enIphone.values()) {
     if (enExcel.has(p.id)) continue;
     // Si ya se envió y no está en el Excel, es que se borró allí a propósito.
-    if (!tabla || p.provisional || p.categoria === SIN_CATEGORIA || porEnviar(p)) lista.push(p);
+    if (!tabla || porEnviar(p, enviados)) lista.push(p);
   }
   const vivos = lista.filter((p) => !p.eliminado).sort((a, b) => new Date(b.fecha) - new Date(a.fecha));
   const desde = new Date(ahora.getFullYear(), ahora.getMonth() - 1, 1);
@@ -1287,55 +1440,11 @@ function etiquetaRevision(p, conCategoria = true) {
   return `${dos(d.getDate())}/${dos(d.getMonth() + 1)} · ${p.comercio} · ${formatoImporte(p.importe, p.moneda)}` + (conCategoria ? ` · ${categoria}` : "");
 }
 
-// Ajuste de una vez: las celdas de GASTOS EXTRA de las pestañas «AAAA I» dejan de sumar la fila «Sin categoría»
-// de la cuadrícula de Movimientos (fila 9; septiembre 2026 en la columna U).
-const AJUSTE_EXTRAS = { filaRejilla: 9, primeraColumna: 21, inicio: [2026, 9], fin: [2027, 12], filas: ["GASTOS EXTRA"] };
-
 function letraColumna(n) {
   let letras = "";
   for (let c = n; c > 0; c = Math.floor((c - 1) / 26)) letras = String.fromCharCode(65 + ((c - 1) % 26)) + letras;
   return letras;
 }
-
-function mesesAjuste() {
-  const meses = [];
-  for (let [a, m] = AJUSTE_EXTRAS.inicio; a < AJUSTE_EXTRAS.fin[0] || (a === AJUSTE_EXTRAS.fin[0] && m <= AJUSTE_EXTRAS.fin[1]);) {
-    meses.push([a, m]);
-    [a, m] = m === 12 ? [a + 1, 1] : [a, m + 1];
-  }
-  return meses;
-}
-
-// hojas: { "2026 I": { formulas, valores } } (A1:N…); rejilla: valores de la fila 9 desde la columna U.
-// Devuelve los cambios a hacer o lanza un error sin tocar nada si algo no es como se espera.
-function planificarAjusteExtras(hojas, rejilla, actual) {
-  const cambios = [];
-  let yaHechas = 0;
-  mesesAjuste().forEach(([anio, mes], i) => {
-    const nombre = `${anio} I`;
-    const hoja = hojas[nombre];
-    if (!hoja) throw new Error(`No he podido leer la pestaña ${nombre}`);
-    const f = buscarFila(hoja.valores, AJUSTE_EXTRAS.filas);
-    const c = columnaMes(hoja.valores[0], mes);
-    if (f < 0 || c < 0) throw new Error(`No encuentro GASTOS EXTRA de ${MESES[mes - 1]} en ${nombre}`);
-    const celda = `${letraColumna(c + 1)}${f + 1}`;
-    const ref = `+Movimientos!$${letraColumna(AJUSTE_EXTRAS.primeraColumna + i)}$${AJUSTE_EXTRAS.filaRejilla}`;
-    const antes = String(hoja.formulas[f][c] ?? "");
-    const veces = antes.split(ref).length - 1;
-    if (veces === 0) {
-      yaHechas++;
-      return;
-    }
-    if (veces > 1) throw new Error(`${nombre}!${celda} tiene «${ref.slice(1)}» ${veces} veces; no toco nada`);
-    const sinCat = Number(rejilla[i]) || 0;
-    const cuenta = anio < actual[0] || (anio === actual[0] && mes <= actual[1]);
-    cambios.push({ hoja: nombre, celda, fila: f, columna: c, antes, despues: antes.replace(ref, ""),
-      valorAntes: Number(hoja.valores[f][c]) || 0, bajada: cuenta ? sinCat : 0 });
-  });
-  return { cambios, yaHechas };
-}
-
-const NOTA_VA_A = ['"Extras (provisional)"', '"Pendiente de clasificar"'];
 
 // ---- Histórico: ingresos, gastos y dinero total de cada mes, de todas las pestañas de año (widgets de gráficas).
 
@@ -1358,10 +1467,11 @@ function hojasPorAnio(nombres, config, modo) {
   return anios;
 }
 
-// { meses: [{ mes, ingresos, gastos, total, filas }], siguiente }: «total» es el dinero al empezar el mes, «filas», lo gastado en cada fila, y «siguiente», el del
+// { meses: [{ mes, ingresos, gastos, total, liquido, filas }], siguiente }: «total» es el dinero al empezar el mes, «liquido», la parte sin invertir, «filas», lo gastado en cada fila, y «siguiente», el del
 // enero de después, que cada pestaña lleva en su última columna. El primer año puede no empezar en enero.
 function serieDeHoja(valores, anio) {
   const filas = [["ingresos", "INGRESOS"], ["gastos", "TOTAL GASTO"], ["total", "TOTAL"]].map(([k, t]) => [k, buscarFila(valores, [t])]);
+  filas.push(["liquido", valores.findIndex((f) => /^LIQUIDO/.test(normalizarEtiqueta(f[0])))]);
   const meses = [];
   let siguiente = null;
   let anterior = 0;
@@ -1380,6 +1490,25 @@ function serieDeHoja(valores, anio) {
     meses.push(dato);
   }
   return { meses, siguiente };
+}
+
+// Lo previsto hasta que acaba el año que viene, sin los de más allá.
+const hastaElQueViene = (puntos, mesActual) => puntos.filter((p) => p.mes <= `${Number(mesActual.slice(0, 4)) + 2}-01`);
+
+// Los años posteriores a «desde» pueden haberse leído antes que los demás: su dinero total se mueve lo mismo que haya cambiado el final del
+// año anterior, que es de donde parten.
+function enlazarLejanos(anios, hojas, desde) {
+  const r = { ...hojas };
+  const unica = (a) => ((anios[a] || []).length === 1 ? r[anios[a][0]] : null);
+  for (const a of Object.keys(anios).sort().filter((x) => Number(x) > desde)) {
+    const [antes, s] = [unica(Number(a) - 1), unica(a)];
+    const primero = s && s.meses.find((m) => m.total !== null);
+    const cambio = primero && antes && antes.siguiente !== null && primero.mes.endsWith("-01") ? antes.siguiente - primero.total : 0;
+    if (Math.abs(cambio) < 0.005) continue;
+    const mover = (n) => (n === null ? null : redondear(n + cambio));
+    r[anios[a][0]] = { ...s, meses: s.meses.map((m) => ({ ...m, total: mover(m.total), liquido: mover(typeof m.liquido === "number" ? m.liquido : null) })), siguiente: mover(s.siguiente) };
+  }
+  return r;
 }
 
 // Une los años en una sola lista. Si un año tiene varias pestañas, vale la que enlaza con el dinero del año siguiente.
@@ -1420,9 +1549,11 @@ function datosAnuales(puntos, anio, mesActual, objetivo = OBJETIVO_AHORRO) {
     maximo: Math.max(0, ...meses.map((m) => Math.max(m.ingresos, m.gastos))) };
 }
 
-// Dinero total mes a mes desde un mes («2026-05»): lo pasado hasta hoy y lo previsto por el propio Excel.
+// Dinero total mes a mes desde un mes («2026-05»): lo pasado hasta hoy y lo previsto por el propio Excel. Los meses de antes de empezar a usarlo
+// están en blanco: solo arrastran el dinero de partida, y no salen.
 function datosDinero(puntos, mesActual, desde) {
-  let lista = puntos.filter((p) => p.total !== null && (!desde || p.mes >= desde));
+  const usado = puntos.find((p) => typeof p.ingresos === "number" || typeof p.gastos === "number");
+  let lista = puntos.filter((p) => p.total !== null && (!desde || p.mes >= desde) && (!usado || p.mes >= usado.mes));
   const primero = lista.findIndex((p) => p.total !== 0);
   lista = primero > 0 ? lista.slice(primero) : lista;
   const hoy = lista.reduce((k, p, i) => (p.mes <= mesActual ? i : k), -1);
@@ -1431,6 +1562,7 @@ function datosDinero(puntos, mesActual, desde) {
 
 // Marcas redondas para un eje: 3 o 4 líneas que cubren de min a max.
 function marcasEje(min, max, lineas = 4) {
+  if (!(max > min)) max = min + lineas; // todo igual, como en un Excel recién creado: el eje tiene que medir algo
   const bruto = (max - min) / lineas || 1;
   const base = 10 ** Math.floor(Math.log10(bruto));
   const paso = [1, 2, 2.5, 5, 10].map((k) => k * base).find((p) => p >= bruto);
@@ -1478,22 +1610,27 @@ function parametroGrafica(config, parametro) {
 }
 
 // Aquí y no en quien la usa: así vale para cualquier script que cargue esta biblioteca.
-if (typeof Keychain !== "undefined" && Keychain.contains("gastos_config")) usarFicha(JSON.parse(Keychain.get("gastos_config")).ficha);
+if (typeof Keychain !== "undefined" && Keychain.contains("gastos_config")) {
+  const { ficha, nombres } = JSON.parse(Keychain.get("gastos_config"));
+  if (ficha) usarFicha(ficha);
+  else if (nombres) usarNombres(nombres);
+}
 
-module.exports = {
-  usarFicha, hojaMovimientos, CONFIG_NUEVA, perfilDesde, hojaDe, modoWidget, configDesdeLibro, codificarEnlace, textoCelda, permiteReparto, nombreLimite, sitioDeNombre,
+module.exports = { FILAS_RESUMEN,
+  CAMPOS, CASILLA_NOMBRES, leerNombresPuestos, usarNombres, suNombre, enFila, rotuloDe, categoriaDe, categoriasDe, categoriaActual, conCategoriaActual, boteDe, boteActual, fijosActuales, barrasActuales, mismoTexto,
+  usarFicha, hojaMovimientos, CONFIG_NUEVA, perfilDesde, hojaDe, modoWidget, configDesdeLibro, codificarEnlace, noEsTexto, textoCelda, conIdPropio, permiteReparto, nombreLimite, sitioDeNombre,
   VERSION, SIN_CATEGORIA, RECHAZADO, INGRESO_EXTRA, CATEGORIAS_CASA, CATEGORIAS_REPARTO, CATEGORIAS_MENU,
   redondear, parseNumero, parseImporte, normalizarComercio, claveRegla, buscarSugerencia, recordarCategoria,
-  MONEDAS, titular, repartoVale, esCasa, eliminar, necesitaReparto, esTarjetaTransporte, categoriaAutomatica, faltaImporte, opcionesMenu, opcionesBarra, masUsadas, sitiosDeSiempre, repartoPorDefecto, repartoDesdeOpcion, calcularPartes,
+  MONEDAS, titular, repartoVale, esCasa, eliminar, necesitaReparto, esTarjetaTransporte, categoriaAutomatica, faltaImporte, opcionesMenu, opcionesBarra, masUsadas, sitiosDeSiempre, repartoPorDefecto, repartoDesdeOpcion, calcularPartes, conImporte,
   generarId, mesDe, prefijoMes, construirPago, MAXIMO_MESES, sePuedeRepartir, repartirEnMeses, fusionarPagos, formatoNumero, formatoImporte,
-  textoConfirmacion, nombreMes, horaDatos, motivoParada, avisoParada, filasQueFaltan, colorBarra, totalesWidget,
+  textoConfirmacion, nombreMes, horaDatos, motivoParada, avisoParada, filasQueFaltan, colorBarra, sinLeer, totalesWidget,
   COLUMNAS, CALCULADAS, NOTA_PROVISIONAL, NOTA_DUPLICADO, NOTA_CAMBIO, NOTA_REVISAR_CAMBIO, NOTA_REVISAR_IMPORTE, NOTA_RECHAZADO,
   serialExcel, mesDeSerial, fechaLocalIso, urlBce, parseCsvBce, filaTabla, esFinal, estadoEnviado, hayQueEnviar,
   planificarEnvio, filaVacia, idsPorArreglar, normalizarEtiqueta, buscarFila, columnaMes, resumenDesdeValores,
   pendientesDeClasificar, listaRevision, pagoDesdeFila, faltaCategoria, etiquetaRevision,
-  AJUSTE_EXTRAS, letraColumna, mesesAjuste, planificarAjusteExtras, NOTA_VA_A,
+  letraColumna,
   enlacePanel, enlaceAviso, BARRAS, CATEGORIAS_APARTE, filasDeBarra, gastadoPorBarra, esFilaAparte, parteDe, compararMeses, ritmoMes, objetivoAhorro, mesesCerrados, proponerLimites, esCifraFija, vencimientos, pagoFijo, filaQueYaCuenta, leerEntrada, entradaVacia, gastoHablado,
   categoriaHablada, copiaCaducada, avisoCopia, copiasSobrantes, nombreCopia, esCopia, MAXIMO_BARRAS, filasDeGasto, etiquetaFila, opcionesBarras, barrasVisibles, PARTIDAS_VIAJE, viajeDeMoneda,
   repartoRecordado, recordarReparto, etiquetaReparto, avisoLimite, avisoCierre, textoCierre, mesAnterior,
-  filasSinFormulas, hojasPorAnio, serieDeHoja, unirHistorico, datosAnuales, datosDinero, marcasEje, etiquetasEje, formatoCorto, formatoMiles, formatoSigno, mesCorto, parametroGrafica,
+  filasSinFormulas, hojasPorAnio, serieDeHoja, hastaElQueViene, enlazarLejanos, unirHistorico, datosAnuales, datosDinero, marcasEje, etiquetasEje, formatoCorto, formatoMiles, formatoSigno, mesCorto, parametroGrafica,
 };

@@ -49,11 +49,12 @@ function trozos(sitios) {
 // Lo que apuntar un gasto no cambia: las pestañas, los límites y los objetivos.
 const DURA = /^(recuerdo$|hojas$|ajustes$|trozo:|nombre:)/;
 const MS_DURA = 10 * 60000; // después puede haberse cambiado a mano
-const losViajes = (filas) => JSON.stringify(filas.filter((f) => f.categoria === "Viajes"));
+const losViajes = (filas) => JSON.stringify(filas.filter((f) => f.categoria === lib.categoriaDe("viajes")));
 
 // anterior: { pedidas, buenas, desde, botes } del lector que se continúa.
 function crear(anterior = null) {
-  const pedidas = new Map(anterior ? [...anterior.pedidas].filter(([k]) => anterior.buenas.has(k) && DURA.test(k)) : []);
+  const sigue = (k) => anterior.buenas.has(k) && DURA.test(k) && (k !== "hojas" || anterior.botes); // al crear el primer bote hay pestañas nuevas
+  const pedidas = new Map(anterior ? [...anterior.pedidas].filter(([k]) => sigue(k)) : []);
   const buenas = new Set(pedidas.keys());
   const desde = anterior ? anterior.desde : Date.now();
   // Lo que falla, falla para todos en esta pasada.
@@ -84,19 +85,35 @@ function crear(anterior = null) {
     await recordar("hojas", hojas);
     return hojas;
   });
+  // Los nombres que cada uno pone en las preguntas del principio: si se cambian desde otro iPhone, este los toma de aquí. Solo en el Excel que se
+  // da para empezar, y a la vez que lo demás. Si no se pueden leer, siguen los que había.
+  const nombres = () => unaVez("nombres", async () => {
+    const hojas = (await recuerdo()).hojas || [];
+    if (!["Empezar", "Presupuesto"].every((h) => hojas.includes(h)) || !perfilMod.configurado() || perfilMod.config().ficha) return;
+    const suyos = lib.leerNombresPuestos((await graph.leerHoja(lib.hojaMovimientos(), lib.CASILLA_NOMBRES))[0][0]);
+    const config = perfilMod.config();
+    if (Object.keys(suyos).length && JSON.stringify(suyos) !== JSON.stringify(config.nombres)) perfilMod.guardarConfig({ ...config, nombres: suyos });
+  }).catch(() => {});
   const hojasRecordadas = async () => (await recuerdo().catch(() => ({}))).hojas || [];
+
+  // Lo que este iPhone tenía enviado al pedir la tabla: lo que se envíe después puede no estar en lo que se lee.
+  const ahoraEnviados = () => io.leerEnviados().catch(() => ({}));
+  const enviados = () => unaVez("enviados", ahoraEnviados);
+  const seHaEnviado = async () => JSON.stringify(await enviados()) !== JSON.stringify(await ahoraEnviados());
 
   // Movimientos, con las fórmulas repuestas donde faltaban. Al reponerlas cambian los totales: las hojas ya pedidas no valen.
   let repuestas = false;
   const tabla = () => unaVez("tabla", async () => {
-    const filas = await graph.leerTabla();
+    await enviados();
+    const [leidas] = await Promise.all([graph.leerTabla(), nombres()]);
+    const filas = leidas.map(lib.conCategoriaActual);
     repuestas = await repararFormulas(filas);
     if (repuestas) for (const k of [...pedidas.keys()]) if (k.startsWith("hoja:")) pedidas.delete(k);
     return filas;
   });
   async function hoja(nombre, filas = FILAS_MES) {
     const pedir = () => unaVez(`hoja:${nombre}:${filas}`, () => graph.leerHoja(nombre, `A1:N${filas}`));
-    const valores = await pedir();
+    const [valores] = await Promise.all([pedir(), nombres()]);
     if (!pedidas.has("tabla")) return valores;
     await tabla().catch(() => {});
     return repuestas ? pedir() : valores;
@@ -147,7 +164,7 @@ function crear(anterior = null) {
   // Otro lector, para después de apuntar: vuelve a pedir la tabla y las hojas, y aprovecha lo demás. botes: también han cambiado.
   const siguiente = ({ botes = false } = {}) => (Date.now() - desde < MS_DURA ? crear({ pedidas, buenas, desde, botes: !botes }) : crear());
 
-  return { siguiente, unaVez, nombresHojas, hojasRecordadas, tabla, hoja, formulas, valor };
+  return { siguiente, unaVez, nombresHojas, hojasRecordadas, enviados, seHaEnviado, tabla, hoja, formulas, valor };
 }
 
 module.exports = { crear: () => crear(), repararFormulas, nombreObjetivo };

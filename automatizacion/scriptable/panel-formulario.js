@@ -9,7 +9,7 @@ const ESTILO = `
 .sitios{display:flex;gap:8px;overflow-x:auto;margin:0 -12px 12px;padding:0 12px;scrollbar-width:none}.sitios button{flex:none;min-height:44px;max-width:60vw;padding:0 14px;border-radius:22px;background:var(--hoja);font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.sitios .si{background:var(--tinta);color:var(--hoja);font-weight:600}
 .opc .si{background:var(--tinta);color:var(--hoja);font-weight:600}
 .ajuste{display:flex;align-items:center;gap:10px;min-height:48px;font-size:15px;width:100%;border-top:1px solid var(--linea)}.ajuste:first-of-type{border:0}.ajuste>:first-child{flex:1}.ajuste input,.ajuste select{font-size:17px;font-weight:600;text-align:right;min-height:44px}.ajuste input{width:6em}.ajuste .paso{margin:6px 0;min-width:44px;min-height:44px;border-radius:12px;background:var(--pista);text-align:center;font-size:20px}.ajuste .paso+b{min-width:24px;text-align:center}
-.tic{width:50px;height:30px;border-radius:15px;padding:2px;background:var(--apagado)}.tic::before{content:"";display:block;width:26px;height:26px;border-radius:13px;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3)}.tic.si{background:var(--verde)}.tic.si::before{margin-left:20px}.partido:empty{display:none}.partido{margin:10px 0 0;font-size:15px;font-weight:600;min-height:21px;font-variant-numeric:tabular-nums}
+.tic{width:50px;height:30px;border-radius:15px;padding:2px;background:var(--apagado)}.tic::before{content:"";display:block;width:26px;height:26px;border-radius:13px;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3)}.tic.si{background:var(--verde)}.tic.si::before{margin-left:20px}.partido:empty,#a-nota:empty{display:none}.partido{margin:10px 0 0;font-size:15px;font-weight:600;min-height:21px;font-variant-numeric:tabular-nums}
 .fallo{background:var(--rojo);color:#fff}.quitar{display:block;width:100%;min-height:48px;text-align:center;color:var(--mal);font-weight:600}a.quitar{display:flex;align-items:center;justify-content:center;border-radius:14px;background:var(--rojo);color:#fff}
 `;
 
@@ -26,7 +26,7 @@ function formulario({ h, justo, datos, pintar, linea }) {
   const sinCategoria = () => Object.entries(datos().formas).filter(([, p]) => !p.categoria);
   const esCasa = () => !!hay().otro && hay().casa.includes(f.categoria);
   const esIngreso = () => f.categoria === hay().ingreso;
-  const viaje = () => (f.categoria === "Viajes" && hay().viajes[f.moneda]) || null;
+  const viaje = () => (f.categoria === (hay().deViajes || "Viajes") && hay().viajes[f.moneda]) || null;
   const opcion = () => (esCasa() ? "casa" : esIngreso() && f.opcion !== "suyo" ? "todo" : f.opcion);
   const valor = (texto) => { try { return Math.abs(parseNumero(texto)); } catch (e) { return null; } };
   const cifra = (n) => (f.moneda === "EUR" ? justo(n) : `${formatoNumero(n, Math.abs(n % 1) < 0.005 ? 0 : 2)}\u00a0${f.moneda}`);
@@ -60,6 +60,7 @@ function formulario({ h, justo, datos, pintar, linea }) {
     }
     if (puesto) { // lo que ya se sabe de uno nuevo
       if (puesto.categoria) ponerCategoria(puesto.categoria);
+      if (puesto.deOtro && hay().otro) Object.assign(f, { opcion: "suyo", tocado: true });
       Object.assign(f, { primeras: puesto.primeras, importe: puesto.importe || "", comercio: puesto.comercio || "" });
     }
     pintar();
@@ -119,7 +120,7 @@ function formulario({ h, justo, datos, pintar, linea }) {
     "Gasolina": "M5 20V5h8v15M3.5 20h11M7.5 8.5h3M13 11h2.5v5.5a1.5 1.5 0 0 0 3 0V9L16 6.5", "Transporte": "M5 5h14v12H5zM5 11.5h14M8 17v2.5M16 17v2.5M8.5 14.3h.01M15.5 14.3h.01", "Ropa": "M9 4L4 6.5 5.5 11 8 10v10h8V10l2.5 1L20 6.5 15 4a3 3 0 0 1-6 0z",
     "Cuidado personal": "M12 19.5C5 15 4 11.5 4 9a4 4 0 0 1 8-1 4 4 0 0 1 8 1c0 2.5-1 6-8 10.5z", "Peluquería": "M8.2 7.8L19 19M8.2 16.2L19 5M6 8.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM6 20.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z",
   };
-  const dibujo = (c) => DIBUJOS[c] || (c === hay().ingreso ? "M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19.5h14" : "M4 4h7.5l8.5 8.5-7.5 7.5L4 11.5zM8 8h.01");
+  const dibujo = (c) => DIBUJOS[(hay().eran || {})[c] || c] || (c === hay().ingreso ? "M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19.5h14" : "M4 4h7.5l8.5 8.5-7.5 7.5L4 11.5zM8 8h.01");
   // primeras: las de la barra del widget que se ha tocado.
   const casillas = (todas) => h`<div class="opc cat">${todas.map((c) => h`<button data-ir="f.categoria:${c}" class="${c === f.categoria ? "si" : ""}" aria-pressed="${String(c === f.categoria)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${dibujo(c)}"/></svg><span>${c}</span></button>`)}</div>`;
   const tic = (que, texto, puesto) => h`<button class="ajuste" data-ir="f.${que}:" role="checkbox" aria-checked="${String(puesto)}"><span>${texto}</span><span class="tic ${puesto ? "si" : ""}"></span></button>`;
@@ -147,12 +148,12 @@ function formulario({ h, justo, datos, pintar, linea }) {
     return h`<div class="form"><header><button data-ir="f.${marcas ? "marcar" : "cerrar"}:">${marcas ? "Cancelar" : "Cerrar"}</button><h1>${marcas ? "Eliminar varios" : "Sin categoría"}</h1><span style="width:64px"></span></header><main>${malLista ? h`<div class="aviso fallo" role="alert">${malLista}</div>` : ""}${aviso}
       <section class="hoja">${suyos.length ? filas : h`<p class="q">${datos().leyendo ? "Leyendo tu Excel…" : "No queda ninguno."}</p>`}</section>
       ${suyos.length > 1 && !marcas ? h`<button class="quitar" data-ir="f.marcar:">Eliminar varios</button>` : ""}
-      ${marcas && marcas.length ? h`<p class="q" style="margin:0 6px 10px">Se borrarán de tu Excel y dejarán de contar.</p><a class="quitar" href="#" data-pide="varios">Eliminar ${marcas.length}</a>` : ""}</main></div>`;
+      ${marcas && marcas.length ? h`<p class="q" style="margin:0 14px 10px">Se borrarán de tu Excel y dejarán de contar.</p><a class="quitar" href="#" data-pide="varios">Eliminar ${marcas.length}</a>` : ""}</main></div>`;
   }
 
   function ver(aviso) {
     if (lista && !f) return verLista(aviso);
-    const { otro, categorias, ingreso, viajes, partidas, monedas, maximoMeses } = hay();
+    const { otro, categorias, ingreso, partidas, monedas, maximoMeses } = hay();
     const suyas = f.primeras || [];
     const todas = suyas.concat(categorias.filter((c) => !suyas.includes(c)), (!f.id && !f.fijo) || f.categoria === ingreso ? [ingreso] : []);
     const o = opcion();
@@ -195,7 +196,7 @@ function formulario({ h, justo, datos, pintar, linea }) {
     if (campo === "dia") { f.fijo.dia = v; return; }
     f[campo] = campo === "meses" ? Number(v) : v;
     if (campo === "moneda") {
-      if (hay().viajes[v] && !f.categoria && hay().categorias.includes("Viajes")) ponerCategoria("Viajes");
+      if (hay().viajes[v] && !f.categoria && hay().categorias.includes(hay().deViajes || "Viajes")) ponerCategoria(hay().deViajes || "Viajes");
       if (v !== "EUR") f.meses = 1;
       pintar();
     }

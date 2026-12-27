@@ -19,10 +19,7 @@ function partir(etiqueta) {
 // { titulo, id, quedan, opciones: [{ categoria, detalle, accion }] } del último pago sin clasificar, o null si no hay o si necesita algo más
 // que un toque. tabla: Movimientos recién leído.
 async function propuesta(pagos, tabla, enviados) {
-  const enExcel = tabla && new Set(tabla.map((f) => String(f.id)));
-  // Enviado y sin fila: se borró en el Excel a propósito.
-  const lista = lib.pendientesDeClasificar(pagos, tabla).filter((p) => !p.eliminado && (!enviados[p.id] || (enExcel && enExcel.has(p.id))))
-    .sort((a, b) => new Date(b.fecha) - new Date(a.fecha));
+  const lista = lib.pendientesDeClasificar(pagos, tabla || [], enviados).sort((a, b) => new Date(b.fecha) - new Date(a.fecha)); // sin leer el Excel, solo los que no se han enviado
   const [p] = lista;
   const { otro } = perfilMod.perfil();
   if (!p || !p.importe || lib.viajeDeMoneda(p.moneda, perfilMod.config().viajes)) return null;
@@ -42,7 +39,8 @@ async function reciente(ahora) {
 
 const elPago = async (id) => lib.fusionarPagos(await io.leerPendientes(id)).find((p) => p.id === id);
 
-async function clasificar({ id, categoria, reparto }, ahora) {
+async function clasificar({ id, categoria: elegida, reparto }, ahora) {
+  const categoria = lib.categoriaActual(elegida); // el botón puede ser de antes de cambiarle el nombre
   const p = id && (await elPago(id));
   if (!p || p.eliminado || !lib.faltaCategoria(p) || !lib.CATEGORIAS_MENU.includes(categoria)) return; // ya está, o el botón es de antes
   const [reglas, repartos] = await Promise.all([io.leerReglas(), io.leerRepartos()]);
@@ -77,7 +75,7 @@ async function tocado(accion) {
   try {
     if (que === "deshacer") await deshacer(resto, ahora);
     else await clasificar(JSON.parse(resto), ahora);
-    await ui.programarRecordatorio(lib.pendientesDeClasificar(await io.leerPendientes(null), null).length > 0);
+    await ui.recordarPendientes();
   } catch (e) {} // lo que no se haya guardado sigue saliendo sin clasificar
 }
 

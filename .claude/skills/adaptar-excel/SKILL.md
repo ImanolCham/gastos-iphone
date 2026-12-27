@@ -68,6 +68,7 @@ Empieza por decirle en tres o cuatro líneas qué has entendido de su Excel, par
 |---|---|---|
 | ¿Qué barras quieres en el widget? | Tu propuesta, de 1 a 8, juntando categorías parecidas | `barras`. En el mediano salen las dos primeras. |
 | ¿Qué límite al mes le pongo a cada una? | Los que propongas, a partir de su presupuesto o de sus últimos meses / Sin límites | `limite`. Los puede cambiar luego en la hoja de ajustes. |
+| ¿Qué parte de lo que ingresas quieres ahorrar? | Lo que propongas, a partir de sus últimos meses / No lo sé | `ahorro`, en tanto por ciento: es la raya de las gráficas. Sin decirlo, 40. También se cambia en la hoja de ajustes. |
 | ¿Esta fila es tu dinero total a principio de cada mes? | Sí / Es otra / No llevo esa cuenta | `total`. Sin ella, el widget del dinero (Gastos-Dinero) no tiene nada que enseñar: díselo. |
 | ¿Qué haces al empezar un año? | Copio la hoja / Hago otro archivo / Sigo en la misma | Con otra hoja: tiene que volver con el Excel para añadir el año. Con otro archivo: hay que adaptar el nuevo y repetir Gastos-Alta. |
 
@@ -90,6 +91,7 @@ Un JSON fuera del repositorio:
   "ingresos": {"en": "2", "modo": "sumar"},
   "gastos": {"en": "7"},
   "total": {"en": "8"},
+  "ahorro": 20,
   "barras": [
     {"etiqueta": "Comida", "categorias": ["Súper"], "limite": 250},
     {"etiqueta": "Casa", "leidas": ["Alquiler"]}
@@ -100,7 +102,7 @@ Un JSON fuera del repositorio:
 
 - **Dónde está cada cosa:** `meses` lleva la hoja y la coordenada del mes, y `en`, la otra coordenada, que va en `{}`. Meses en columnas: `'2027'!B{}` y `"en": "4"`. Meses en filas: `'2027'!{}2` y `"en": "C"`. Una hoja por mes: `Enero!C{}` y `"en": "4"`. Si falta un mes, `null`.
 - Si no sigue un orden, `en` puede ser una lista con las 12 casillas (`"Enero!C7"`). Si la posición cambia según el año o la persona, ponla en ese bloque de `anios`: `"en": {"Súper": "9"}`.
-- Con dos personas, un bloque de `anios` por persona, con `"persona": 1` o `2`, y los límites en pareja: `[300, 250]`.
+- Con dos personas, un bloque de `anios` por persona, con `"persona": 1` o `2`, y los límites y el ahorro en pareja: `[300, 250]`.
 - Una categoría sin `en` no está en su Excel: se apunta y sale en el widget, y su total la suma ahí, pero no en sus hojas.
 - `gastos` es la casilla de su total del mes; sin `en`, se suman las categorías y las leídas. `total` es el dinero que tiene al empezar cada mes.
 - `modo`: `leer` (no toca su casilla), `sumar` (lo que había más lo apuntado), `prever` (lo que había hasta que llega el mes; entonces, lo apuntado) y `sustituir` (solo lo apuntado). Nunca cambia meses anteriores a `desde`.
@@ -122,7 +124,7 @@ python3 automatizacion/adaptar/comprobar.py <suyo.xlsx> <ficha.json> <adaptado.x
 
 ## 5. Enséñaselo
 
-Dile en pocas líneas: qué hojas nuevas tiene (Movimientos y Ajustes; las demás van ocultas), qué casillas se rellenan solas y desde cuándo, qué no has tocado y qué se queda sin hacer. Dale el archivo.
+Dile en pocas líneas: qué hojas nuevas tiene (Movimientos y Ajustes, donde se cambian los límites y el ahorro objetivo; las demás van ocultas), qué casillas se rellenan solas y desde cuándo, qué no has tocado y qué se queda sin hacer. Los botes, las inversiones y el patrimonio son aparte: si los quiere, se crean desde el panel y no tocan sus hojas. Dale el archivo.
 
 ## 6. Los pasos que tiene que hacer
 
@@ -133,7 +135,7 @@ Dáselos numerados, con el nombre real de su archivo y sin los que ya haya hecho
 3. Descarga en el iPhone Scriptable (gratis) y ábrelo una vez.
 4. Descarga en el iPhone `Gastos-para-instalar.zip`, guárdalo en **Archivos** y tócalo. Está en https://github.com/ImanolCham/gastos-iphone. El `Gastos.xlsx` que lleva dentro no lo necesitas.
 5. Sigue la guía de instalación desde el **paso 2**. En **Gastos-Alta** elige **En mi OneDrive** y escribe el nombre de tu Excel adaptado.
-6. Haz la prueba de 1 € de la guía: tiene que salir en **Movimientos** y, si tus casillas se rellenan solas, en la de su categoría. Después elimínalo desde **Gastos-Revisar**.
+6. Haz la prueba de 1 € de la guía: tiene que salir en **Movimientos** y, si tus casillas se rellenan solas, en la de su categoría. Después tócalo en el panel y elige **Eliminar gasto**.
 7. Si sois dos, ejecuta **Gastos-Compartir** y manda el enlace a la otra persona, que en **Gastos-Alta** elige **Me lo han compartido** y su nombre.
 
 Y lo que no debe hacer: cambiar el nombre de las hojas nuevas, ni mover o insertar filas y columnas en **Movimientos**. En sus hojas puede seguir escribiendo, menos encima de las casillas que se rellenan solas.
@@ -142,6 +144,6 @@ Pídele que te diga si algún paso falla y en cuál.
 
 ## Cuando vuelva con un cambio
 
-Para una categoría nueva, otras barras u otro año, pídele el Excel **que está usando ahora**, no el antiguo. Cambia la ficha y ejecuta otra vez `adaptar.py` sobre él: conserva lo apuntado y los límites que haya cambiado. Si ya no tienes la ficha, la parte de categorías y barras está en la hoja de ajustes; las posiciones vuelve a mirarlas. Después tiene que subir el archivo nuevo **en lugar del anterior**, sin apuntar nada entre medias, y repetir **Gastos-Alta**.
+Para una categoría nueva, otras barras u otro año, pídele el Excel **que está usando ahora**, no el antiguo. Cambia la ficha y ejecuta otra vez `adaptar.py` sobre él: conserva lo apuntado, los límites y el ahorro que haya cambiado y lo que aporta a sus botes. Si ya no tienes la ficha, la parte de categorías y barras está en la hoja de ajustes; las posiciones vuelve a mirarlas. Después tiene que subir el archivo nuevo **en lugar del anterior**, sin apuntar nada entre medias, y repetir **Gastos-Alta**.
 
 Al quitar una categoría, sus casillas siguen sumando lo que ya se apuntó: díselo.

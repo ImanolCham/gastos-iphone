@@ -53,22 +53,38 @@ function guardarRepartos(repartos) {
   escribirJSON(fm.joinPath(RAIZ, "repartos.json"), { version: 1, repartos });
 }
 
-// Lo último que enseñó el panel, para que salga al abrirlo mientras se lee lo demás. Al apuntar algo, desde donde sea, deja de valer.
+// Lo último que enseñó el panel, para que salga al abrirlo mientras se lee lo demás. Al apuntar algo, desde donde sea, queda aparte como
+// «de antes»: se enseña igual, diciéndolo, mientras se cuenta lo nuevo.
 const PANTALLA = fm.joinPath(RAIZ, "panel-pantalla.json");
+const DE_ANTES = fm.joinPath(RAIZ, "panel-pantalla-antes.json");
+const hayPantalla = () => fm.fileExists(PANTALLA);
 function olvidarPantalla() {
-  if (fm.fileExists(PANTALLA)) fm.remove(PANTALLA);
-}
-// firma: lo que tiene que ser igual para que valga. null si no hay, no vale o habría que bajarla.
-function leerPantalla(firma) {
+  if (!hayPantalla()) return;
   try {
-    if (!fm.fileExists(PANTALLA) || !fm.isFileDownloaded(PANTALLA)) return null;
-    const p = JSON.parse(fm.readString(PANTALLA));
-    return JSON.stringify(p.firma) === JSON.stringify(firma) ? p.personas : null;
+    if (fm.fileExists(DE_ANTES)) fm.remove(DE_ANTES);
+    fm.move(PANTALLA, DE_ANTES);
   } catch (e) {
-    return null;
+    fm.remove(PANTALLA); // que nunca quede como buena
   }
 }
-const guardarPantalla = (firma, personas) => fm.writeString(PANTALLA, JSON.stringify({ firma, personas }));
+// firma: { fija, hoy: [día, marca de los pagos] }. fija tiene que ser igual, y el mes también: null si no, o si habría que bajarla de iCloud.
+// Devuelve { personas, completas, dia, deAntes }; deAntes: le falta algo de lo apuntado, o es de otro día.
+function leerPantalla(firma) {
+  for (const ruta of [PANTALLA, DE_ANTES]) {
+    try {
+      if (!fm.fileExists(ruta) || !fm.isFileDownloaded(ruta)) continue;
+      const { firma: suya, personas, completas = {} } = JSON.parse(fm.readString(ruta));
+      if (JSON.stringify(suya.fija) !== JSON.stringify(firma.fija) || suya.hoy[0].slice(0, 7) !== firma.hoy[0].slice(0, 7)) continue;
+      return { personas, completas, dia: suya.hoy[0], deAntes: ruta === DE_ANTES || JSON.stringify(suya.hoy) !== JSON.stringify(firma.hoy) };
+    } catch (e) {} // rota, o de otra versión
+  }
+  return null;
+}
+// completas: de cada persona, con qué Excel se leyó todo bien (Gastos-Panel).
+function guardarPantalla(firma, personas, completas) {
+  fm.writeString(PANTALLA, JSON.stringify({ firma, personas, completas }));
+  if (fm.fileExists(DE_ANTES)) fm.remove(DE_ANTES);
+}
 
 // Cambia al llegar un pago nuevo, también de otro script.
 function marcaPagos() {
@@ -109,6 +125,16 @@ function guardarResumen(resumen, nombre = "resumen") {
   escribirJSON(fm.joinPath(RAIZ, `${nombre}.json`), resumen);
 }
 
+// Lo leído del Excel, que se enseña mientras se vuelve a leer. Con otro Excel no vale nada; con el mismo, solo lo de quien lo miraba, si es otra persona.
+const DE_QUIEN_MIRA = ["resumen", "rapidas", "previsiones", "panel-pantalla", "panel-pantalla-antes"];
+const DEL_EXCEL = DE_QUIEN_MIRA.concat("cartera", "cartera-valores", "enlace", "cartera-2", "cartera-valores-2", "enlace-2", "botes-apuntes", ...["persona1", "persona2", "juntos"].map((m) => [`resumen-${m}`, `historico-${m}`, `panel-${m}`]));
+function olvidarLeido(otroExcel) {
+  for (const nombre of otroExcel ? DEL_EXCEL : DE_QUIEN_MIRA) {
+    const ruta = fm.joinPath(RAIZ, `${nombre}.json`);
+    if (fm.fileExists(ruta)) fm.remove(ruta);
+  }
+}
+
 async function leerEnviados() {
   const ruta = fm.joinPath(RAIZ, "enviados.json");
   if (!fm.fileExists(ruta)) return {};
@@ -147,7 +173,7 @@ async function tomarCerrojo(ahora) {
   if (fm.fileExists(ruta)) {
     if (!fm.isFileDownloaded(ruta)) await fm.downloadFileFromiCloud(ruta);
     const anterior = new Date(fm.readString(ruta));
-    if (!isNaN(anterior) && ahora - anterior < 90000) return null;
+    if (!isNaN(anterior) && Math.abs(ahora - anterior) < 90000) return null; // uno del futuro es de cuando el reloj estaba mal
   }
   const marca = ahora.toISOString();
   fm.writeString(ruta, marca);
@@ -180,5 +206,5 @@ function archivar(enviados, ahora, dias) {
   }
 }
 
-module.exports = { marcaPagos, leerPantalla, guardarPantalla, recordarLeido, asegurarCarpetas, leerReglas, guardarReglas, leerRepartos, guardarRepartos, guardarPago, leerPendientes, leerResumen,
-  guardarResumen, leerEnviados, guardarEnviados, archivar, tomarCerrojo, tengoCerrojo, soltarCerrojo };
+module.exports = { marcaPagos, hayPantalla, leerPantalla, guardarPantalla, recordarLeido, asegurarCarpetas, leerReglas, guardarReglas, leerRepartos, guardarRepartos, guardarPago, leerPendientes, leerResumen,
+  guardarResumen, olvidarLeido, leerEnviados, guardarEnviados, archivar, tomarCerrojo, tengoCerrojo, soltarCerrojo };

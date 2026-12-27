@@ -46,6 +46,8 @@ DE_SIEMPRE = ["Compra comida", "Limpieza", "Cosas de la casa", "Ocio", "Extras",
 MODOS = ("leer", "sumar", "prever", "sustituir")
 TIPOS = ("normal", "reparto", "casa", "aparte")
 ANIOS_DE_MAS = 2
+BOTES = "GASTO OTROS BOTES"  # la fila que añade el iPhone a las hojas ocultas para contar lo que se aporta a los botes (gastos-botes.js)
+AHORRO = 40  # % de lo que se ingresa; el mismo que usan los scripts si no se dice otro
 
 T = "tblMov[[#This Row],[{}]]"
 COLUMNAS = ["ID", "Fecha", "Comercio", "Categoría", "Importe €", "Reparto", "Personas", "Otra persona incluida",
@@ -80,7 +82,7 @@ def exigir(condicion, mensaje):
 # ---------------------------------------------------------------------------------------------- la ficha
 def leer_ficha(ruta):
     ficha = json.loads(Path(ruta).read_text(encoding="utf-8"))
-    sobran = set(ficha) - {"personas", "desde", "categorias", "leidas", "ingresos", "gastos", "total", "barras", "anios"}
+    sobran = set(ficha) - {"personas", "desde", "categorias", "leidas", "ingresos", "gastos", "total", "barras", "anios", "ahorro"}
     exigir(not sobran, f"La ficha tiene claves que no conozco: {sorted(sobran)}")
     personas = ficha.get("personas") or []
     exigir(len(personas) in (1, 2) and all(isinstance(p, str) and p.strip() for p in personas), "personas: uno o dos nombres")
@@ -124,6 +126,9 @@ def leer_ficha(ruta):
         b["limite"] = limites if isinstance(limites, list) else [limites] * len(personas)
         exigir(len(b["limite"]) == len(personas), f"Barra {b['etiqueta']}: un límite por persona")
     exigir(len(puestas) == len(set(puestas)), "Una categoría no puede estar en dos barras")
+    ahorro = ficha.get("ahorro", AHORRO)
+    ficha["ahorro"] = ahorro if isinstance(ahorro, list) else [ahorro] * len(personas)
+    exigir(len(ficha["ahorro"]) == len(personas) and all(isinstance(x, (int, float)) and 0 <= x < 100 for x in ficha["ahorro"]), "ahorro: un tanto por ciento, de 0 a 99, o uno por persona")
     exigir(ficha.get("anios"), "anios: al menos uno")
     nombres = cats | leidas | {"ingresos", "gastos", "total"}
     bloques = {}
@@ -210,11 +215,17 @@ def movimientos(ficha, estilos, pagos):
         for i, c in enumerate(COLUMNAS, 1):
             valor = f"={CALCULADAS[c]}" if c in CALCULADAS else v.get(c)
             celdas[f"{letra(i)}{f}"] = (valor, estilos.get(formato.get(c), 0))
-    lista = ",".join([c["nombre"] for c in ficha["categorias"]] + [INGRESO, "Sin categoría"])
-    validar = "" if len(lista) > 250 or "," in "".join(c["nombre"] for c in ficha["categorias"]) else (
+    lista = desplegable(ficha)
+    validar = "" if not lista else (
         '<dataValidations count="1"><dataValidation type="list" allowBlank="1" showErrorMessage="0" sqref="D2:D5000">'
-        f'<formula1>"{escape(lista)}"</formula1></dataValidation></dataValidations>')
+        f'<formula1>{escape(lista)}</formula1></dataValidation></dataValidations>')
     return celdas, validar
+
+
+def desplegable(ficha):
+    """La lista que sale en Excel al escribir una categoría a mano, o None si no cabe."""
+    lista = [c["nombre"] for c in ficha["categorias"]] + [INGRESO, "Sin categoría"]
+    return None if any("," in n for n in lista) or len(",".join(lista)) > 250 else f'"{",".join(lista)}"'
 
 
 def tabla(ident, filas):
@@ -244,7 +255,11 @@ def ajustes(ficha, estilos, hoja, limites):
             celdas[f"A{f}"] = (b["etiqueta"], 0)
             celdas[f"{c}{f}"] = (limites.get(nombre, b["limite"][i]), estilos["euro"])
             nombres[nombre] = f"${c}${f}"
-    f = len(ficha["barras"]) + 3
+        objetivo = f"Objetivo{'Persona2' if i else ''}Ahorro"
+        f = len(ficha["barras"]) + 2
+        celdas[f"A{f}"], celdas[f"{c}{f}"] = ("Ahorro objetivo, % de lo que ingresas", 0), (limites.get(objetivo, ficha["ahorro"][i]), 0)
+        nombres[objetivo] = f"${c}${f}"
+    f = len(ficha["barras"]) + 4
     celdas[f"A{f}"] = ("Lo de abajo lo lee el iPhone: no lo cambies.", estilos["negrita"])
     for i, s in enumerate(SUFIJOS[:len(ficha["personas"])], 1):
         celdas[f"A{f + i}"], celdas[f"B{f + i}"] = (f"Hojas de {ficha['personas'][i - 1]}", 0), (s, 0)
@@ -254,15 +269,23 @@ def ajustes(ficha, estilos, hoja, limites):
     return celdas, nombres
 
 
-def puente(ficha, anio, persona, anios):
-    """La hoja «2027 app»: meses en columnas y, por filas, ingresos, cada categoría, el total y el dinero."""
+def fila_de_botes(ws):
+    """Lo que suma de los botes la fila que añadió el iPhone, de enero a diciembre, o None. Puede haberla puesto encima de una leída: solo su parte."""
+    f = next((f for f in range(2, ws.max_row + 1) if normalizar(ws.cell(f, 1).value or "") == BOTES), None)
+    suma = lambda v: "=" + v[v.index("SUMIFS(tblBotes"):] if isinstance(v, str) and "SUMIFS(tblBotes" in v else 0
+    return f and [suma(ws.cell(f, m + 1).value) for m in range(1, 13)]
+
+
+def puente(ficha, anio, persona, anios, botes):
+    """La hoja «2027 app»: meses en columnas y, por filas, ingresos, cada categoría, el total y el dinero. botes: { (año, persona): fila_de_botes }."""
     celdas = {"A1": (anio, 0)}
     normales = [c for c in ficha["categorias"] if c["tipo"] != "aparte"]
     aparte = [c for c in ficha["categorias"] if c["tipo"] == "aparte"]
     gastos = [(c, True) for c in normales] + [(c, False) for c in ficha["leidas"]]
-    f_total = len(gastos) + 3
+    con_botes = any((anio, p) in botes for p in (1, 2))  # las dos hojas llevan las mismas filas: la de los dos las suma una a una
+    f_total = len(gastos) + 3 + con_botes
     textos = {2: "INGRESOS", f_total: "TOTAL GASTO", f_total + 1: "TOTAL", **{i: c["nombre"] for i, (c, _) in enumerate(gastos, 3)},
-              **{i: c["nombre"] for i, c in enumerate(aparte, f_total + 3)}}
+              **{i: c["nombre"] for i, c in enumerate(aparte, f_total + 3)}, **({f_total - 1: BOTES} if con_botes else {})}
     for f, t in textos.items():
         celdas[f"A{f}"] = (t, 0)
     lee = lambda x: f"N({citar(x[0])}!{x[1]})" if x else None
@@ -284,6 +307,9 @@ def puente(ficha, anio, persona, anios):
             faltan += [falta] if falta else []
         for f, concepto in enumerate(aparte, f_total + 3):
             celdas[f"{c}{f}"] = ("=" + suyo(concepto, concepto["nombre"], m)[0], 0)
+        if con_botes:
+            celdas[f"{c}{f_total - 1}"] = ((botes.get((anio, persona)) or [0] * 12)[m - 1], 0)
+            faltan.append(f"{c}{f_total - 1}")
         total = lee(casilla(ficha, anio, persona, m, ficha["gastos"]))
         celdas[f"{c}{f_total}"] = ("=" + "+".join([total, *faltan]) if total else f"=SUM({c}3:{c}{f_total - 1})", 0)
         dinero = casilla(ficha, anio, persona, m, ficha["total"])
@@ -471,7 +497,7 @@ class Libro:
             antes = f.text
         else:
             v = c.find(f"{{{NS}}}v")
-            exigir(c.get("t") not in ("s", "str", "inlineStr", "b") or v is None and c.get("t") != "inlineStr", f"{hoja}!{ref} tiene un texto, no una cifra")
+            exigir(c.get("t") not in ("s", "str", "inlineStr", "b", "e") or v is None and c.get("t") != "inlineStr", f"{hoja}!{ref} tiene un texto, no una cifra")
             antes = v.text if v is not None else None
         if antes and "tblMov[" in antes:
             nueva = antes
@@ -520,7 +546,7 @@ def construir(origen, ficha, destino, pagos=None, hoy=None, calculados=None):
     calculados = calculados or {}
     libro = Libro(origen)
     hojas, nombres = libro.hojas(), libro.nombres()
-    ya = "FichaGastos" in nombres
+    ya, botes = "FichaGastos" in nombres, {}
     mayus = {h.upper() for h in hojas}
     libre = lambda base: next(n for n in (base, f"{base} iPhone", *(f"{base} iPhone {i}" for i in range(2, 99))) if n.upper() not in mayus)
     tablas = {p: libro.arbol(p) for p in libro.partes if re.match(r"xl/tables/[^/]+\.xml$", p)}
@@ -528,14 +554,15 @@ def construir(origen, ficha, destino, pagos=None, hoy=None, calculados=None):
     if ya:
         h_ajustes = hoja_de(nombres["FichaGastos"])
         wb = openpyxl.load_workbook(origen, read_only=False)
-        limites = {n: wb[hoja_de(v)][v.rsplit("!", 1)[1].replace("$", "")].value for n, v in nombres.items() if n.startswith("LimiteB") or n.startswith("LimitePersona2B")}
-        viejos = [n for n in nombres if re.match(r"Limite(Persona2)?B|Persona[12]$|SufijoPersona[12]$|FichaGastos$", n)]
+        limites = {n: wb[hoja_de(v)][v.rsplit("!", 1)[1].replace("$", "")].value for n, v in nombres.items() if re.match(r"Limite(Persona2)?B|Objetivo(Persona2)?Ahorro$", n)}
+        viejos = [n for n in nombres if re.match(r"Limite(Persona2)?B|Objetivo(Persona2)?Ahorro$|Persona[12]$|SufijoPersona[12]$|FichaGastos$", n)]
         h_mov = json.loads(wb[h_ajustes][nombres["FichaGastos"].rsplit("!", 1)[1].replace("$", "")].value)["hoja"]
+        botes = {(int(n[:4]), p): x for n in wb.sheetnames for p, s in enumerate(SUFIJOS, 1) if re.fullmatch(rf"\d{{4}} {s}", n) for x in [fila_de_botes(wb[n])] if x}
         for n in viejos:
             libro.quitar_nombre(n)
     else:
         exigir(suya is None, "Ya tiene una tabla «tblMov» de estos scripts: no hace falta adaptarlo")
-        choque = [n for n in nombres if re.match(r"(?i)(Limite(Persona2)?B\w|Persona[12]$|SufijoPersona[12]$|FichaGastos$|FechaHoy$)", n)]
+        choque = [n for n in nombres if re.match(r"(?i)(Limite(Persona2)?B\w|Objetivo(Persona2)?Ahorro$|Persona[12]$|SufijoPersona[12]$|FichaGastos$|FechaHoy$)", n)]
         exigir(not choque, f"Ya usa estos nombres definidos, que hacen falta: {choque}")
         h_ajustes, h_mov, limites = libre("Ajustes"), libre("Movimientos"), {}
     estilos = libro.estilos()
@@ -560,7 +587,8 @@ def construir(origen, ficha, destino, pagos=None, hoy=None, calculados=None):
                 def nueva(antes, modo=modo, suma=suma, anio=anio, m=m):
                     if modo == "prever":
                         return f"IF(FechaHoy<DATE({anio},{m},1),{antes or 0},{suma})"
-                    return f"({antes})+{suma}" if modo == "sumar" and antes else suma
+                    suyo = f"N({antes})" if '""' in (antes or "") else f"({antes})"  # la que se queda en blanco con «""» no se puede sumar
+                    return f"{suyo}+{suma}" if modo == "sumar" and antes else suma
                 antes, ahora = libro.rellenar(x[0], x[1], nueva, calculados.get(x[0], {}).get(x[1]))
                 informe.append({"hoja": x[0], "ref": x[1], "concepto": concepto.get("nombre", "ingresos"), "mes": f"{anio}-{m:02d}", "modo": modo,
                                 "antes": antes, "ahora": ahora})
@@ -583,6 +611,10 @@ def construir(origen, ficha, destino, pagos=None, hoy=None, calculados=None):
             t = libro.nueva_parte("xl/tables/table{}.xml", tabla(max([0, *(int(x.get("id")) for x in tablas.values())]) + 1, n), TIPO + "table+xml")
             libro.partes[f"{posixpath.dirname(parte)}/_rels/{posixpath.basename(parte)}.rels"] = (
                 f'{CAB}<Relationships xmlns="{PKG}"><Relationship Id="rId1" Type="{REL}/table" Target="/{t}"/></Relationships>').encode("utf-8")
+    else:  # las categorías nuevas, también en la lista que sale al escribir a mano
+        for v in libro.hoja(h_mov).iter(f"{{{NS}}}dataValidation"):
+            if (v.get("sqref") or "").startswith("D2") and desplegable(ficha):
+                v.find(f"{{{NS}}}formula1").text = desplegable(ficha)
     celdas, definidos = ajustes(ficha, estilos, h_mov, limites)
     libro.poner_hoja(h_ajustes, hoja_xml(celdas, [44, 16, 16], calculados=calculados.get(h_ajustes)))
     for n, ref in definidos.items():
@@ -591,7 +623,7 @@ def construir(origen, ficha, destino, pagos=None, hoy=None, calculados=None):
 
     puentes = []
     for anio in anios:
-        suyos = [puente(ficha, anio, p, anios) for p in range(1, len(ficha["personas"]) + 1)]
+        suyos = [puente(ficha, anio, p, anios, botes) for p in range(1, len(ficha["personas"]) + 1)]
         nuevas = {f"{anio} {SUFIJOS[i]}": c for i, c in enumerate(suyos)}
         if len(suyos) == 2:
             nuevas[f"{anio} {SUFIJOS[0]} + {anio} {SUFIJOS[1]}"] = juntos({**suyos[1], **suyos[0]}, anio)

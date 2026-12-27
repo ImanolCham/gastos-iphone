@@ -23,6 +23,7 @@ function config() {
 
 function guardarConfig(c) {
   Keychain.set(K_CONFIG, JSON.stringify(c));
+  if (!c.ficha) lib.usarNombres(c.nombres); // desde ya, sin volver a abrir el script
 }
 
 function configurado() {

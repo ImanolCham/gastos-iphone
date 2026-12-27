@@ -1,5 +1,5 @@
-// panel-ajustes.js — lo que se pide desde Ajustes, en el panel: límites, barras, gastos fijos, pausa, Excel, copia y actualizar. Hace lo mismo que
-// sus scripts, pero contesta a la página en vez de sacar avisos.
+// panel-ajustes.js — lo que se pide desde Ajustes, en el panel: límites, barras, gastos fijos, pausa, Excel, copia, las preguntas del principio y
+// actualizar. Hace lo mismo que sus scripts, pero contesta a la página en vez de sacar avisos.
 const lib = importModule("gastos-lib");
 const inv = importModule("gastos-fondos");
 const io = importModule("gastos-io");
@@ -9,20 +9,37 @@ const envio = importModule("gastos-envio");
 const cambio = importModule("gastos-cambio");
 const cartera = importModule("gastos-cartera");
 const perfilMod = importModule("gastos-perfil");
+const lector = importModule("gastos-lector");
+const cuestionario = importModule("gastos-cuestionario");
 const { opcionDe } = importModule("panel-apuntar");
 const version = importModule("gastos-version");
 
 const MESES = 3;
 const dueno = () => perfilMod.config().soy !== 2;
 // Si no se pueden leer, no se guarda nada encima: se perderían los que hay.
-const leerFijos = async (deVerdad = true) => ((await io.leerResumen("fijos", deVerdad).catch(() => { throw new Error("No puedo leer tus gastos fijos: están en iCloud y no hay conexión. No he cambiado nada."); })) || {}).fijos || [];
+const leerFijos = async (deVerdad = true) => lib.fijosActuales(((await io.leerResumen("fijos", deVerdad).catch(() => { throw new Error("No puedo leer tus gastos fijos: están en iCloud y no hay conexión. No he cambiado nada."); })) || {}).fijos || []);
 const guardarFijos = (fijos) => io.guardarResumen({ version: 1, fijos }, "fijos");
+
+// Lo último que contestaron las pantallas que leen el Excel: se enseña al abrirlas, mientras se vuelve a mirar. Solo si es del mismo Excel.
+const VISTAS = "ajustes-vistas";
+const deQuien = () => `${graph.baseLibro()} ${perfilMod.perfil().modo}`;
+async function vistas() {
+  const v = await io.leerResumen(VISTAS, false).catch(() => null);
+  const suyas = (v && v.de === deQuien() && v.vistas) || {};
+  if (suyas.resumen && suyas.resumen.mes !== lib.mesAnterior(lib.mesDe(new Date()))) delete suyas.resumen;
+  return suyas;
+}
+async function recordarVista(que, r) {
+  io.guardarResumen({ version: 1, de: deQuien(), vistas: { ...(await vistas()), [que]: r } }, VISTAS);
+  return r;
+}
 
 // Lo que la página necesita saber sin preguntar nada: todo está en el iPhone.
 async function locales() {
-  const [fijos, copia] = await Promise.all([leerFijos(false).catch(() => []), io.leerResumen("copia", false).catch(() => null)]);
+  const [fijos, copia, lasVistas, { sinAtajo, ...preguntas }] = await Promise.all([leerFijos(false).catch(() => []), io.leerResumen("copia", false).catch(() => null), vistas(), cuestionario.enPanel(new Date())]);
   const pausa = graph.pausa();
-  return { pausa: pausa ? lib.horaDatos(pausa.toISOString(), new Date()) : null, dueno: dueno(), version: version.numero, copia: copia && copia.hecha ? lib.fechaLocalIso(new Date(copia.hecha)).slice(0, 10) : null,
+  return { cuestionario: { ...preguntas, atajo: sinAtajo && version.atajo ? { url: version.atajo, texto: ui.trasElAtajo() } : null, ensayo: !!perfilMod.original() },
+    pausa: pausa ? lib.horaDatos(pausa.toISOString(), new Date()) : null, dueno: dueno(), version: version.numero, vistas: lasVistas, copia: copia && copia.hecha ? lib.fechaLocalIso(new Date(copia.hecha)).slice(0, 10) : null,
     fijos: fijos.slice().sort((a, b) => a.dia - b.dia).map(({ id, dia, pago }) => ({ id, dia, comercio: pago.comercio, importe: pago.importe, moneda: pago.moneda, categoria: pago.categoria, reparto: pago.reparto, forma: opcionDe(pago) })) };
 }
 
@@ -30,29 +47,33 @@ async function locales() {
 const prefijo = () => (perfilMod.perfil().modo === "persona2" ? perfilMod.config().prefijoLimite2 : "");
 
 async function limites() {
-  const { resumenes, limites: ahora } = await envio.mesesAnteriores(new Date(), MESES);
+  const [{ resumenes, limites: ahora }, formulas] = await Promise.all([envio.mesesAnteriores(new Date(), MESES),
+    Promise.all(lib.BARRAS.map((b) => graph.leerFormulaNombre(lib.nombreLimite(b.clave, prefijo())).catch((e) => { if (e.estado === 404) return null; throw e; })))]);
   const conDatos = resumenes.filter((r) => r.gastos > 0);
   const propuestas = lib.proponerLimites(resumenes, ahora);
-  const lista = await Promise.all(lib.BARRAS.map(async (b) => {
-    const formula = await graph.leerFormulaNombre(lib.nombreLimite(b.clave, prefijo())).catch((e) => { if (e.estado === 404) return null; throw e; });
+  const lista = lib.BARRAS.map((b, i) => {
+    const formula = formulas[i];
     const { propuesta = null } = propuestas.find((p) => p.clave === b.clave) || {};
     return formula === null ? null : { clave: b.clave, etiqueta: b.etiqueta, limite: ahora[b.clave], propuesta, gastos: conDatos.map((r) => r[b.clave].gastado).filter((n) => typeof n === "number"), enlazado: !lib.esCifraFija(formula) };
-  }));
+  });
   const hay = lista.filter(Boolean);
   if (!hay.length) throw new Error("Tu Excel no tiene las casillas de los límites.");
-  return { limites: hay };
+  return recordarVista("limites", { limites: hay });
 }
 
 async function guardarLimites({ cambios }) {
   const hechos = [];
   for (const [clave, texto] of Object.entries(cambios)) {
     const b = lib.BARRAS.find((x) => x.clave === clave);
-    const n = lib.parseNumero(texto);
-    if (!b || !(n > 0)) throw new Error("Cada límite tiene que ser más de 0.");
+    const n = String(texto).trim() ? lib.parseNumero(texto) : 0; // 0: sin límite
+    if (!b || !(n >= 0)) throw new Error("No entiendo uno de los límites.");
     hechos.push([b, n]);
   }
   for (const [b, n] of hechos) await graph.escribirNombre(lib.nombreLimite(b.clave, prefijo()), n); // es una cifra: repetirlo no cambia nada
-  return { hecho: hechos.length === 1 ? `Límite de ${hechos[0][0].etiqueta}: ${lib.formatoImporte(hechos[0][1], "EUR")}` : `${hechos.length} límites cambiados`, refrescar: true };
+  const { limites: vistos } = await vistas();
+  if (vistos) await recordarVista("limites", { limites: vistos.limites.map((l) => { const h = hechos.find(([b]) => b.clave === l.clave); return h ? { ...l, limite: h[1], enlazado: false } : l; }) });
+  const [[b, n]] = hechos;
+  return { hecho: hechos.length > 1 ? `${hechos.length} límites cambiados` : n ? `Límite de ${b.etiqueta}: ${lib.formatoImporte(n, "EUR")}` : `${b.etiqueta}, sin límite`, refrescar: true };
 }
 
 // ---- Barras
@@ -61,9 +82,9 @@ const quien = (b) => b.clave || b.fila;
 async function barras() {
   const hoja = lib.hojaDe(perfilMod.config(), perfilMod.perfil().modo, new Date().getFullYear());
   const opciones = lib.opcionesBarras(await graph.leerHoja(hoja, "A1:N150"));
-  const antes = ((await io.leerResumen("barras")) || {}).barras || [];
+  const antes = lib.barrasActuales(((await io.leerResumen("barras")) || {}).barras);
   const siguen = antes.filter((b) => opciones.some((o) => quien(o) === quien(b)));
-  return { maximo: lib.MAXIMO_BARRAS, opciones: opciones.map((o) => ({ ...o, quien: quien(o) })), elegidas: (siguen.length ? siguen : opciones.slice(0, lib.BARRAS.length)).map((b) => ({ ...b, quien: quien(b) })) };
+  return recordarVista("barras", { maximo: lib.MAXIMO_BARRAS, opciones: opciones.map((o) => ({ ...o, quien: quien(o) })), elegidas: (siguen.length ? siguen : opciones.slice(0, lib.BARRAS.length)).map((b) => ({ ...b, quien: quien(b) })) });
 }
 
 async function guardarBarras({ barras: elegidas }) {
@@ -74,6 +95,8 @@ async function guardarBarras({ barras: elegidas }) {
     return { fila, etiqueta, limite: n };
   });
   io.guardarResumen({ version: 1, barras: barrasNuevas }, "barras");
+  const { barras: vista } = await vistas();
+  if (vista) await recordarVista("barras", { ...vista, elegidas: barrasNuevas.length ? barrasNuevas.map((b) => ({ ...b, quien: quien(b) })) : vista.opciones.slice(0, lib.BARRAS.length) });
   return { hecho: barrasNuevas.length ? "Barras cambiadas" : "Vuelven las barras de siempre", refrescar: true };
 }
 
@@ -108,15 +131,17 @@ const CANCELAR = null;
 
 async function resumen() {
   const { mes, texto } = await envio.cierreDeMes(new Date());
-  return { titulo: lib.nombreMes(mes), parrafos: (texto || "El Excel no tiene datos de ese mes.").split("\n") };
+  return recordarVista("resumen", { mes, titulo: lib.nombreMes(mes), parrafos: (texto || "El Excel no tiene datos de ese mes.").split("\n") });
 }
 
+// Las inversiones de quien lleva este iPhone.
+const mia = () => cartera.de(perfilMod.perfil().modo);
 // Este iPhone puede no haber leído aún unas inversiones que el Excel ya tiene.
 async function yaEmpezadas() {
   try {
-    await cartera.leer();
+    await mia().leer();
   } catch (e) {
-    if (e.codigo === "sinTabla" || e.codigo === "pestana") return null; // según cuál se lea antes
+    if (e.codigo === "sinTabla") return null;
     throw e;
   }
   return { hecho: "Tu Excel ya tiene las inversiones. Están en su pestaña.", refrescar: true, inversiones: true };
@@ -124,30 +149,43 @@ async function yaEmpezadas() {
 async function empezar() {
   const ya = await yaEmpezadas();
   if (ya) return ya;
-  return { titulo: "Tus inversiones", parrafos: ["Voy a añadir tres pestañas a tu Excel: Cartera, Aportaciones y Evolución. Las que ya tienes no se tocan. Tarda menos de un minuto."], botones: [["Crearlas", { que: "crear" }, CANCELAR, "Creándolas…"]] };
+  const { hoja, aportaciones, evolucion } = inv.nombresDe(perfilMod.perfil().modo);
+  return { titulo: "Tus inversiones", parrafos: [`Voy a añadir tres pestañas a tu Excel: ${hoja}, ${aportaciones} y ${evolucion}. Las que ya tienes no se tocan. Tarda menos de un minuto.`], botones: [["Crearlas", { que: "crear" }, CANCELAR, "Creándolas…"]] };
 }
 async function crear() {
   const ya = await yaEmpezadas();
   if (ya) return ya;
-  await cartera.crear(inv.diaDe(new Date()));
+  await mia().crear(inv.diaDe(new Date()), { seguir: perfilMod.perfil().modo === "persona2" });
   return { hecho: "Hecho. Ya puedes apuntar tu primera inversión.", refrescar: true, inversiones: true };
 }
 
+// Cómo está el enlace de cada persona que lleva inversiones: [{ suya, ...lo de mirarEnlace }].
+async function mirarEnlaces() {
+  const hojas = perfilMod.config().persona2 ? await graph.leerNombresHojas() : [];
+  const con = ["persona1", "persona2"].map(cartera.de).filter((c) => hojas.includes(c.HOJA));
+  const r = [];
+  for (const suya of con.length ? con : [mia()]) r.push({ suya, ...(await suya.mirarEnlace(inv.diaDe(new Date()))) });
+  return r;
+}
 async function enlace() {
-  const e = await cartera.mirarEnlace(inv.diaDe(new Date()));
-  const titulo = "Enlazar con el año";
-  if (e.enlazada) return { titulo, parrafos: [`La pestaña «${e.hoja}» ya coge el total de Cartera. No hay que hacer nada.`] };
-  if (e.falta) return { titulo, parrafos: [e.falta] };
-  const desde = lib.nombreMes(`${e.anio}-${String(e.mes).padStart(2, "0")}`).toLowerCase();
-  return { titulo, parrafos: [`En «${e.hoja}», desde ${desde}, la línea INVERSIONES tendrá el total de Cartera a precio de hoy, y lo que aportes se restará de tus cuentas ese mes.`,
-    e.plan.otras.length && `Dejan de sumar, porque ya van en Cartera: ${e.plan.otras.join(", ")}. Comprueba antes que las has apuntado todas.`, "Los meses anteriores no cambian. Guardo las fórmulas de ahora por si hay que volver atrás."].filter(Boolean),
-  botones: [["Enlazar", { que: "enlazar" }, CANCELAR, "Enlazando…"]] };
+  const todos = await mirarEnlaces();
+  const explicar = ({ suya, enlazada, falta, solo, hoja, anio, mes, plan }) => {
+    if (enlazada) return [`La pestaña «${hoja}» ya coge el total de ${suya.HOJA}. No hay que hacer nada.`];
+    if (falta) return [falta];
+    const desde = lib.nombreMes(`${anio}-${String(mes).padStart(2, "0")}`).toLowerCase();
+    return [`En «${hoja}», desde ${desde}${solo ? ", y en los años que vienen" : ""}, la línea INVERSIONES tendrá el total de ${suya.HOJA} a precio de hoy, y lo que ${suya.HOJA === mia().HOJA ? "aportes se restará de tus cuentas" : "aporte se restará de sus cuentas"} ese mes.`,
+      plan.otras.length && `Dejan de sumar, porque ya van en ${suya.HOJA}: ${plan.otras.join(", ")}. Comprueba antes que las has apuntado todas.`];
+  };
+  const hay = todos.some((e) => !e.enlazada && !e.falta);
+  return { titulo: "Enlazar con el año", parrafos: todos.flatMap(explicar).concat(hay ? "Los meses anteriores no cambian. Guardo las fórmulas de ahora por si hay que volver atrás." : []).filter(Boolean),
+    ...(hay ? { botones: [["Enlazar", { que: "enlazar" }, CANCELAR, "Enlazando…"]] } : {}) };
 }
 async function enlazar() {
-  const e = await cartera.mirarEnlace(inv.diaDe(new Date()));
-  if (e.falta) throw new Error(e.falta);
-  if (!e.enlazada) await cartera.enlazar(e);
-  return { hecho: `Enlazado: en «${e.hoja}», INVERSIONES ya sale de Cartera`, refrescar: true };
+  const todos = await mirarEnlaces();
+  if (todos.every((e) => e.falta)) throw new Error(todos[0].falta);
+  const buenos = todos.filter((e) => !e.falta);
+  for (const { suya, ...e } of buenos) if (!e.enlazada) await suya.enlazar(e);
+  return { hecho: `Enlazado: en ${buenos.map((e) => `«${e.hoja}»`).join(" y ")}, INVERSIONES ya sale de ${buenos.map((e) => e.suya.HOJA).join(" y ")}`, refrescar: true };
 }
 
 async function pausa() {
@@ -230,6 +268,35 @@ async function copiar() {
   return { hecho: (await envio.copiaAhora()) ? `Copia hecha, en «${graph.CARPETA_COPIAS}»` : "Copia pedida: OneDrive aún la está haciendo", refrescar: true };
 }
 
+// ---- Las preguntas de quien empieza de cero. Ensayarlas no lee ni toca el Excel, ni cambia la conexión o el nombre.
+const ENSAYO = "cuestionario-ensayo";
+async function preguntas({ ensayo }) {
+  if (ensayo) return { preguntas: (await io.leerResumen(ENSAYO).catch(() => null)) || {} };
+  let x = await cuestionario.estado();
+  if (!x.estado && !x.tocado) x = await cuestionario.mirar(lector.crear());
+  const ahora = new Date();
+  if (cuestionario.sePuedeRepetir(x, ahora)) {
+    const { vacio, respuestas } = cuestionario.respuestasDe(await cuestionario.leer(), `${lib.fechaLocalIso(ahora)}T${[ahora.getHours(), ahora.getMinutes(), ahora.getSeconds()].map((n) => String(n).padStart(2, "0")).join(":")}`);
+    return { preguntas: vacio ? {} : { repite: true, respuestas: { ...respuestas, ...(x.invierte ? { inviertes: true } : {}) } } };
+  }
+  if (x.estado !== "pendiente" && !x.tocado) throw new Error("Tu Excel ya tiene tus cifras. Si quieres cambiar alguna, está en la hoja «Presupuesto».");
+  return { preguntas: { paso: x.paso, respuestas: x.respuestas, cuando: x.cuando } };
+}
+async function guardarPaso({ ensayo, paso, respuestas, cuando }) {
+  if (ensayo) io.guardarResumen({ paso, respuestas, cuando }, ENSAYO);
+  else await cuestionario.guardarPaso({ paso, respuestas, cuando });
+  return {};
+}
+function ensayar({ respuestas, cuando }) {
+  const ensayo = cuestionario.ensayar(respuestas, cuando);
+  io.guardarResumen({}, ENSAYO);
+  return { ensayo };
+}
+async function atajoVisto() {
+  await cuestionario.guardar({ atajo: true });
+  return {};
+}
+
 // ---- Actualizar. Lo mismo que Gastos-Actualizar, que no puede depender de ningún otro archivo: así sirve para arreglar los demás. Una prueba
 // comprueba que estas dos funciones son iguales allí y aquí.
 const fm = FileManager.iCloud();
@@ -277,10 +344,10 @@ async function actualizar() {
 async function instalarla() {
   if (!paquete) throw new Error("Vuelve a tocar Actualizar.");
   await instalar(paquete.archivos);
-  return { titulo: "Listo", parrafos: [`Ya tienes la versión ${paquete.version}. Tus datos y la conexión con el Excel siguen igual.`, "Para usarla, abre el panel otra vez."], botones: [["Abrir otra vez", { abrir: "scriptable:///run?scriptName=Gastos-Panel" }]] };
+  return { instalado: true, titulo: "Listo", parrafos: [`Ya tienes la versión ${paquete.version}. Tus datos y la conexión con el Excel siguen igual.`, "Para usarla, abre el panel otra vez."], botones: [["Abrir otra vez", { abrir: "scriptable:///run?scriptName=Gastos-Panel" }]] };
 }
 
-const QUE = { limites, guardarLimites, barras, guardarBarras, quitarFijo, resumen, empezar, crear, enlace, enlazar, pausa, pausar, reanudar, libros, comprobar, cambiar, compartir, crearEnlace, copia, copiar, actualizar, instalar: instalarla };
+const QUE = { limites, guardarLimites, barras, guardarBarras, quitarFijo, resumen, empezar, crear, enlace, enlazar, pausa, pausar, reanudar, libros, comprobar, cambiar, compartir, crearEnlace, copia, copiar, actualizar, instalar: instalarla, cuestionario: preguntas, guardarPaso, ensayar, atajoVisto };
 
 // Contesta siempre: con lo que hay que enseñar o con { error }.
 async function atender(p) {
@@ -293,6 +360,6 @@ async function atender(p) {
 }
 
 // Lo que se puede abrir desde fuera, con un enlace: solo pantallas que explican y preguntan, nunca algo que ya cambie nada.
-const PANTALLAS = ["fijos", "pausa", "actualizar", "resumen", "copia", "empezar"];
+const PANTALLAS = ["fijos", "pausa", "actualizar", "resumen", "copia", "empezar", "cuestionario"];
 
 module.exports = { PANTALLAS, locales, atender, guardarFijo };

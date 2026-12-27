@@ -17,7 +17,7 @@ function opcionDe(p) {
 function formaDe(p, { reglas, repartos, viajes }) {
   const pendiente = lib.faltaCategoria(p);
   const viaje = lib.viajeDeMoneda(p.moneda, viajes);
-  const sugerida = !pendiente ? null : viaje ? "Viajes" : lib.buscarSugerencia(reglas, p.comercio);
+  const sugerida = !pendiente ? null : viaje ? lib.categoriaDe("viajes") : lib.buscarSugerencia(reglas, p.comercio);
   const recordado = pendiente && !viaje && lib.repartoRecordado(repartos, p.comercio, perfilMod.perfil().otro, sugerida);
   return { comercio: p.comercio, importe: p.importe || null, moneda: p.moneda || "EUR", categoria: pendiente ? null : p.categoria, sugerida: (recordado && recordado.categoria) || sugerida,
     reparto: pendiente ? recordado ? opcionDe(recordado) : null : opcionDe(p), partida: p.etiqueta_viaje ? p.etiqueta_viaje.split(" · ").pop() : null, enMeses: pendiente || lib.sePuedeRepartir(p), fecha: lib.fechaLocalIso(new Date(p.fecha)) };
@@ -32,10 +32,12 @@ async function formas(revisables) {
 // Lo que hay para elegir. habitual: cómo se reparte más a menudo cada categoría. sitios: donde más apunta, con lo que suele ser.
 async function opciones() {
   const { otro } = perfilMod.perfil();
-  const { rapidas = [], sitios = [] } = (await io.leerResumen("rapidas", false).catch(() => null)) || {};
+  const guardadas = (await io.leerResumen("rapidas", false).catch(() => null)) || {};
+  const [rapidas, sitios] = [guardadas.rapidas, guardadas.sitios].map((x) => (x || []).map(lib.conCategoriaActual));
   const habitual = {};
   for (const r of rapidas) if (!habitual[r.categoria] && lib.repartoVale(r, otro)) habitual[r.categoria] = opcionDe(r);
-  return { categorias: lib.CATEGORIAS_MENU, casa: lib.CATEGORIAS_CASA, ingreso: lib.INGRESO_EXTRA, otro, habitual, sitios: sitios.filter((s) => lib.repartoVale(s, otro) && lib.CATEGORIAS_MENU.includes(s.categoria)).map((s) => ({ comercio: s.comercio, categoria: s.categoria, importe: s.importe, forma: opcionDe(s) })), viajes: perfilMod.config().viajes || {}, partidas: lib.PARTIDAS_VIAJE,
+  const eran = Object.fromEntries(Object.keys(lib.CAMPOS).filter((c) => lib.CAMPOS[c].categoria && lib.suNombre(c)).map((c) => [lib.suNombre(c), lib.CAMPOS[c].categoria])); // para su dibujo
+  return { categorias: lib.CATEGORIAS_MENU, deViajes: lib.categoriaDe("viajes"), eran, casa: lib.CATEGORIAS_CASA, ingreso: lib.INGRESO_EXTRA, otro, habitual, sitios: sitios.filter((s) => lib.repartoVale(s, otro) && lib.CATEGORIAS_MENU.includes(s.categoria)).map((s) => ({ comercio: s.comercio, categoria: s.categoria, importe: s.importe, forma: opcionDe(s) })), viajes: perfilMod.config().viajes || {}, partidas: lib.PARTIDAS_VIAJE,
     monedas: lib.MONEDAS, maximoMeses: lib.MAXIMO_MESES };
 }
 
@@ -59,10 +61,14 @@ function leerReparto(r, categoria, importe) {
 
 // pedido: lo escrito en el formulario; al corregir (p), solo lo que se ha cambiado. Devuelve los pagos, sin guardarlos: si algo no vale, lanza el motivo.
 async function preparar(pedido, p, ahora) {
+  pedido = lib.conCategoriaActual(pedido); // se ha podido elegir antes de cambiarle el nombre
   const cambia = (campo) => !p || pedido[campo] !== undefined;
   const base = p ? ui.limpiar(p) : lib.construirPago({ id: lib.generarId(ahora, Math.random()), fecha: ahora, importe: null, moneda: pedido.moneda || "EUR", comercio: "", categoria: lib.SIN_CATEGORIA,
     ...lib.repartoPorDefecto(lib.SIN_CATEGORIA), origen: "Manual" });
-  if (cambia("importe")) base.importe = leerImporte(pedido.importe, pedido.devolucion);
+  if (cambia("importe")) {
+    const importe = leerImporte(pedido.importe, pedido.devolucion);
+    Object.assign(base, pedido.reparto ? { importe } : lib.conImporte(base, importe));
+  }
   if (!base.importe) throw new Error("Falta el importe.");
   if (cambia("comercio")) base.comercio = String(pedido.comercio || "").trim() || base.comercio;
   let pago = base;
@@ -71,7 +77,7 @@ async function preparar(pedido, p, ahora) {
     if (categoria === lib.SIN_CATEGORIA || ![...lib.CATEGORIAS_MENU, lib.INGRESO_EXTRA, p && p.categoria].includes(categoria)) throw new Error("Elige una categoría.");
     const reparto = pedido.reparto ? leerReparto(pedido.reparto, categoria, base.importe) : lib.esCasa(categoria) && !lib.esCasa(base.categoria) ? null
       : { reparto: base.reparto, personas: base.personas, otra_incluida: base.otra_incluida, mi_parte_fija: base.mi_parte_fija };
-    const viaje = categoria === "Viajes" && lib.viajeDeMoneda(base.moneda, perfilMod.config().viajes);
+    const viaje = categoria === lib.categoriaDe("viajes") && lib.viajeDeMoneda(base.moneda, perfilMod.config().viajes);
     const partida = pedido.partida || (base.etiqueta_viaje || "").split(" · ").pop();
     if (viaje && !partida) throw new Error("Elige la partida del viaje.");
     if (viaje || categoria !== base.categoria) delete base.etiqueta_viaje;

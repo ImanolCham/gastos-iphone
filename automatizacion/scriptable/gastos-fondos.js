@@ -112,6 +112,10 @@ function mismaClase(referencia, candidatas) {
 
 // ---- Lo que hay en el Excel
 const TABLAS = { cartera: "tblCartera", movimientos: "tblAportaciones", evolucion: "tblEvolucion" };
+// Cómo se llaman las pestañas y las tablas de cada persona. en: la hoja del total, como va en una fórmula.
+const DE_LA_PRIMERA = { hoja: "Cartera", en: "Cartera", aportaciones: "Aportaciones", evolucion: "Evolución", tablas: TABLAS };
+const DE_LA_SEGUNDA = { hoja: "Cartera 2", en: "'Cartera 2'", aportaciones: "Aportaciones 2", evolucion: "Evolución 2", tablas: Object.fromEntries(Object.entries(TABLAS).map(([k, t]) => [k, `${t}2`])) };
+const nombresDe = (quien) => (quien === "persona2" ? DE_LA_SEGUNDA : DE_LA_PRIMERA);
 const num = (v) => (typeof v === "number" ? v : null);
 
 // { cartera, movimientos, evolucion }: las filas de cada tabla; primera: número de su primera fila en la hoja; mes: día en que empieza
@@ -130,8 +134,8 @@ function leerEstado({ cartera, movimientos, evolucion, mes }) {
     mes: diaDeSerial(mes),
     inversiones: filas(cartera, (v) => ({ nombre: String(v[0]).trim(), isin: limpiarIsin(v[2]), donde: String(v[3]).trim(), precio: num(v[6]),
       dia: diaDeSerial(v[7]), inicio: num(v[12]), simbolo: String(v[13]).trim() })).filter((x) => x.nombre),
-    movimientos: filas(movimientos, (v) => ({ dia: diaDeSerial(v[0]), que: String(v[1]).trim(), nombre: String(v[2]).trim(), euros: num(v[4]) || 0,
-      unidades: num(v[5]) || 0, exacto: String(v[6]).trim(), id: String(v[7]) })).filter((m) => m.nombre && m.dia),
+    movimientos: lib.conIdPropio(filas(movimientos, (v) => ({ dia: diaDeSerial(v[0]), que: String(v[1]).trim(), nombre: String(v[2]).trim(), euros: num(v[4]) || 0,
+      unidades: num(v[5]) || 0, exacto: String(v[6]).trim(), id: String(v[7]) })).filter((m) => m.nombre && m.dia), (m) => [m.dia, m.que, m.nombre.toLowerCase(), m.euros, m.unidades]),
     evolucion: filas(evolucion, (v) => ({ dia: diaDeSerial(v[0]), valor: num(v[1]), puesto: num(v[2]) })).filter((e) => e.dia),
   };
 }
@@ -163,7 +167,26 @@ function totales(inversiones, aportado) {
   const conMes = inversiones.filter((x) => x.esteMes !== null);
   const base = suma(conMes, "antes") + suma(aportado, "euros");
   const esteMes = suma(conMes, "esteMes");
-  return { valor, puesto, ganado: lib.redondear(valor - puesto), pct: puesto > 0 ? (valor - puesto) / puesto : null, esteMes, mesPct: base > 0 ? esteMes / base : null };
+  return { valor, puesto, ganado: lib.redondear(valor - puesto), pct: puesto > 0 ? (valor - puesto) / puesto : null, esteMes, mesPct: base > 0 ? esteMes / base : null, base };
+}
+
+// Las de las dos personas como si fueran una, solo para mirar: cada inversión dice de quién es. carteras: lo que guarda gastos-cartera, { persona1, persona2 }.
+function juntar(carteras) {
+  const suyas = Object.entries(carteras).filter(([, c]) => c && c.inversiones && c.inversiones.length);
+  if (!suyas.length) return null;
+  const todas = suyas.map(([, c]) => c);
+  const sumar = (k) => lib.redondear(todas.reduce((n, c) => n + (c[k] || 0), 0));
+  const [valor, puesto, esteMes] = ["valor", "puesto", "esteMes"].map(sumar);
+  // De una guardada antes de que llevara su base, el tanto por ciento del mes no se sabe.
+  const base = todas.every((c) => typeof c.base === "number") ? sumar("base") : 0;
+  const dias = [...new Set(todas.flatMap((c) => (c.evolucion || []).map((e) => e.dia)))].sort();
+  const por = todas.map(() => 0); // por dónde va cada una: entre dos días apuntados vale el anterior
+  const evolucion = dias.map((dia) => {
+    const de = todas.map((c, i) => { while (por[i] < (c.evolucion || []).length && c.evolucion[por[i]].dia <= dia) por[i]++; return por[i] ? c.evolucion[por[i] - 1] : { valor: 0, puesto: 0 }; });
+    return { dia, valor: lib.redondear(suma(de, "valor")), puesto: lib.redondear(suma(de, "puesto")) };
+  });
+  return { version: 1, generado: todas.map((c) => c.generado).filter(Boolean).sort()[0], fallan: todas.flatMap((c) => c.fallan || []), valor, puesto, ganado: lib.redondear(valor - puesto), pct: puesto > 0 ? (valor - puesto) / puesto : null,
+    esteMes, mesPct: base > 0 ? esteMes / base : null, base, evolucion, inversiones: suyas.flatMap(([de, c]) => c.inversiones.map((x) => ({ ...x, de }))), movimientos: [] };
 }
 
 // ---- Lo que cambia con precios nuevos. series: { nombre: serie en euros }.
@@ -307,11 +330,8 @@ function mesDeEnlace(hoy) {
   return mes === 12 ? { anio: anio + 1, mes: 1 } : { anio, mes };
 }
 
-// Los cambios para que la pestaña del año coja las inversiones de Cartera: [{ hoja, rango, antes, despues }] con la matriz de fórmulas
-// de cada rango («» = casilla vacía). null si la pestaña no tiene las filas de siempre.
-// este, anterior y juntas: { hoja, formulas, valores } de A1:N60; las dos últimas pueden faltar.
-function planPestana({ este, anterior, juntas, anio, mes }) {
-  const { formulas } = este;
+// Las filas de inversión de una pestaña del año, o null si no son las de siempre.
+function filasDeInversion({ formulas }, mes) {
   const etiqueta = (f) => lib.normalizarEtiqueta(formulas[f - 1] && formulas[f - 1][0]);
   const fila = (prueba) => formulas.findIndex((_, i) => prueba(etiqueta(i + 1))) + 1;
   const aportado = fila((t) => /^DINERO INVERTIDO/.test(t));
@@ -326,50 +346,97 @@ function planPestana({ este, anterior, juntas, anio, mes }) {
   if (!sumandos.includes(fondo) || !sumandos.includes(liquido) || !restados.includes(aportado)) return null;
   const otras = sumandos.filter((f) => f !== fondo && f !== liquido && !/DIVIDENDO/.test(etiqueta(f)));
   const otrosAportes = restados.filter((f) => f !== aportado && !otras.includes(f));
+  return { etiqueta, fondo, aportado, total, otras, otrosAportes };
+}
+
+// Las dos filas, desde ese mes. previsto(m): lo que se prevé aportar. inicio: lo que habrá al acabar el primer mes, mientras no llegue.
+function formulasDeInversion({ anio, mes, fondo, aportado, nombres, previsto, inicio = `${nombres.en}!$A$5+${lib.letraColumna(mes + 1)}${aportado}` }) {
+  const { evolucion, movimientos } = nombres.tablas;
+  const [nInversiones, nAportado] = [[], []];
+  for (let m = mes; m <= 13; m++) {
+    const dia = m === 13 ? `DATE(${anio + 1},1,1)` : `DATE(${anio},${m},1)`;
+    const siguiente = m === 13 ? `DATE(${anio + 1},2,1)` : `DATE(${anio},${m + 1},1)`;
+    const seria = m === mes ? inicio : `${lib.letraColumna(m)}${fondo}+${lib.letraColumna(m + 1)}${aportado}`;
+    nInversiones.push(`=IF(${dia}>TODAY(),${seria},IF(${siguiente}>TODAY(),${nombres.en}!$A$5,` +
+      `IFERROR(INDEX(${evolucion}[Valor total],MATCH(${siguiente}-1,${evolucion}[Fecha],1)),${seria})))`);
+    const sumar = (que) => `SUMIFS(${movimientos}[Euros],${movimientos}[Fecha],">="&${dia},${movimientos}[Fecha],"<"&${siguiente},${movimientos}[Qué],"${que}")`;
+    nAportado.push(`=IF(${dia}>TODAY(),${previsto(m)},${sumar(APORTACION)}+${sumar(VENTA)})`);
+  }
+  return [nInversiones, nAportado];
+}
+const ROTULOS = [["INVERSIONES"], ["DINERO INVERTIDO en el mes"]];
+const filaAportado = (formulas) => formulas.findIndex((x) => /^DINERO INVERTIDO/.test(lib.normalizarEtiqueta(x[0]))) + 1;
+
+// Los cambios para que la pestaña del año coja las inversiones de Cartera: [{ hoja, rango, antes, despues }] con la matriz de fórmulas
+// de cada rango («» = casilla vacía). null si la pestaña no tiene las filas de siempre.
+// este, anterior y juntas: { hoja, formulas, valores } de A1:N60; las dos últimas pueden faltar. nombres: los de nombresDe.
+function planPestana({ este, anterior, juntas, anio, mes, nombres = DE_LA_PRIMERA }) {
+  const { formulas } = este;
+  const suyas = filasDeInversion(este, mes);
+  if (!suyas) return null;
+  const { etiqueta, fondo, aportado, total, otras, otrosAportes } = suyas;
   if ([...otras, ...otrosAportes].some((f) => !etiqueta(f))) return null;
 
   const cambios = [];
   const poner = (hoja, rango, antes, despues) => cambios.push({ hoja, rango, antes: [].concat(antes).map((x) => (Array.isArray(x) ? x : [x])), despues });
   const A = lib.letraColumna(mes + 1);
   const previa = mes === 1 && anterior ? anterior : null;
-  const nInversiones = [];
-  const nAportado = [];
-  for (let m = mes; m <= 13; m++) {
-    const L = lib.letraColumna(m + 1);
-    const dia = m === 13 ? `DATE(${anio + 1},1,1)` : `DATE(${anio},${m},1)`;
-    const siguiente = m === 13 ? `DATE(${anio + 1},2,1)` : `DATE(${anio},${m + 1},1)`;
-    const antes = m === mes ? "Cartera!$A$5" : `${lib.letraColumna(m)}${fondo}`;
-    const previsto = `${antes}+${L}${aportado}`;
-    nInversiones.push(`=IF(${dia}>TODAY(),${previsto},IF(${siguiente}>TODAY(),Cartera!$A$5,` +
-      `IFERROR(INDEX(tblEvolucion[Valor total],MATCH(${siguiente}-1,tblEvolucion[Fecha],1)),${previsto})))`);
+  const nuevas = formulasDeInversion({ anio, mes, fondo, aportado, nombres, previsto: (m) => {
     const suyo = formulas[aportado - 1][m];
     // La de enero mira al año anterior, que desde ahora mirará aquí: se deja la cifra.
-    const presupuesto = String(suyo).startsWith("=") && !(m === mes && previa) ? String(suyo).slice(1) : Number(este.valores[aportado - 1][m]) || 0;
-    const sumar = (que) => `SUMIFS(tblAportaciones[Euros],tblAportaciones[Fecha],">="&${dia},tblAportaciones[Fecha],"<"&${siguiente},tblAportaciones[Qué],"${que}")`;
-    nAportado.push(`=IF(${dia}>TODAY(),${presupuesto},${sumar(APORTACION)}+${sumar(VENTA)})`);
-  }
+    return String(suyo).startsWith("=") && !(m === mes && previa) ? String(suyo).slice(1) : Number(este.valores[aportado - 1][m]) || 0;
+  } });
   const trozo = (origen, f) => origen[f - 1].slice(mes);
-  poner(este.hoja, `${A}${fondo}:N${aportado}`, [trozo(formulas, fondo), trozo(formulas, aportado)], [nInversiones, nAportado]);
+  poner(este.hoja, `${A}${fondo}:N${aportado}`, [trozo(formulas, fondo), trozo(formulas, aportado)], nuevas);
   for (const f of [...otras, ...otrosAportes]) {
     const antes = trozo(formulas, f);
     if (antes.some((x) => x !== "")) poner(este.hoja, `${A}${f}:N${f}`, [antes], [antes.map(() => "")]);
   }
   if (previa) {
-    const suya = (f) => previa.formulas[f - 1][13];
-    poner(previa.hoja, `N${fondo}:N${aportado}`, [[suya(fondo)], [suya(aportado)]], [[`='${este.hoja}'!B${fondo}`], [`='${este.hoja}'!B${aportado}`]]);
-    for (const f of [...otras, ...otrosAportes]) if (suya(f) !== "") poner(previa.hoja, `N${f}`, [[suya(f)]], [[""]]);
+    // Una fila más o menos que esta, si solo una de las dos tiene la de los botes.
+    const baja = (filaAportado(previa.formulas) || aportado) - aportado;
+    const suya = (f) => previa.formulas[f + baja - 1][13];
+    poner(previa.hoja, `N${fondo + baja}:N${aportado + baja}`, [[suya(fondo)], [suya(aportado)]], [[`='${este.hoja}'!B${fondo}`], [`='${este.hoja}'!B${aportado}`]]);
+    for (const f of [...otras, ...otrosAportes]) if (suya(f) !== "") poner(previa.hoja, `N${f + baja}`, [[suya(f)]], [[""]]);
   }
   for (const h of [este, juntas].filter(Boolean)) {
     const suya = (f) => h.formulas[f - 1][0];
     if (h !== este && suya(aportado) !== formulas[aportado - 1][0]) continue;
-    poner(h.hoja, `A${fondo}:A${aportado}`, [[suya(fondo)], [suya(aportado)]], [["INVERSIONES"], ["DINERO INVERTIDO en el mes"]]);
-    for (const f of otras) if (suya(f)) poner(h.hoja, `A${f}`, [[suya(f)]], [[`${suya(f)} (ahora en Cartera)`]]);
+    poner(h.hoja, `A${fondo}:A${aportado}`, [[suya(fondo)], [suya(aportado)]], ROTULOS);
+    for (const f of otras) if (suya(f)) poner(h.hoja, `A${f}`, [[suya(f)]], [[`${suya(f)} (ahora en ${nombres.hoja})`]]);
   }
   return { cambios, fondo, aportado, total, columna: A, otras: otras.map((f) => String(formulas[f - 1][0]).trim()) };
 }
 
-const estaEnlazada = (formulas) => formulas.some((f) => String(f[13]).includes("Cartera!") || String(f[13]).includes("tblEvolucion["));
+// Lo mismo cuando no hay nada que perder: las filas de inversión de esa pestaña, desde ese mes, están vacías o a cero. Así se puede hacer sin
+// preguntar. null si hay algo o si no son las de siempre. seguido: { hoja, fondo, aportado } del año anterior si ya está enlazado: este sigue de él.
+// El rango que dice que ya está enlazada va el último: si se corta antes, se repite entera.
+const esCero = (x) => x === "" || Number(String(x).replace(/^=/, "")) === 0;
+function planSolo({ este, anterior = null, seguido = null, anio, mes, nombres = DE_LA_PRIMERA }) {
+  const suyas = filasDeInversion(este, mes);
+  if (!suyas) return null;
+  const { fondo, aportado, total, otras, otrosAportes } = suyas;
+  const { formulas } = este;
+  if ([fondo, aportado, ...otras, ...otrosAportes].some((f) => !formulas[f - 1].slice(mes).every(esCero))) return null;
+  const cambios = [];
+  const poner = (hoja, rango, antes, despues) => { if (antes.some((f, i) => f.some((x, j) => x !== despues[i][j]))) cambios.push({ hoja, rango, antes, despues }); };
+  if (!seguido && mes === 1 && anterior) {
+    const f = filaAportado(anterior.formulas);
+    if (!f) return null;
+    const antes = [f - 1, f].map((n) => [anterior.formulas[n - 1][13]]);
+    const despues = [fondo, aportado].map((n) => [`='${este.hoja}'!B${n}`]);
+    if (!antes.every(([x], i) => esCero(x) || x === despues[i][0])) return null;
+    poner(anterior.hoja, `N${f - 1}:N${f}`, antes, despues);
+  }
+  poner(este.hoja, `A${fondo}:A${aportado}`, [fondo, aportado].map((f) => [formulas[f - 1][0]]), ROTULOS);
+  const deAntes = seguido && ((f) => `'${seguido.hoja}'!N${f}`);
+  poner(este.hoja, `${lib.letraColumna(mes + 1)}${fondo}:N${aportado}`, [fondo, aportado].map((f) => formulas[f - 1].slice(mes)),
+    formulasDeInversion({ anio, mes, fondo, aportado, nombres, previsto: (m) => (seguido && m === 1 ? deAntes(seguido.aportado) : 0), ...(seguido ? { inicio: deAntes(seguido.fondo) } : {}) }));
+  return { cambios, fondo, aportado, total, otras: [] };
+}
+
+const estaEnlazada = (formulas, nombres = DE_LA_PRIMERA) => formulas.some((f) => String(f[13]).includes(`${nombres.en}!`) || String(f[13]).includes(`${nombres.tablas.evolucion}[`));
 
 module.exports = { APORTACION, VENTA, INICIAL, CORRECCION, EXACTO, ESTIMADO, PENDIENTE, TABLAS, diaDe, serial, diaDeSerial, sumarDias, inicioUltimoMes, diaCorto, diaLargo, leerDia,
   limpiarIsin, esIsin, limpiarNombre, mismoNombre, leerSerie, aEuros, puntoEn, mejorBolsa, mismaClase, leerEstado, nombreLargo, nombreCorto, calcular, ponerPrecios, anotar, completarMovimiento,
-  confirmarPendientes, diaReal, rehacerDesde, planEvolucion, rangoDesde, mesDeEnlace, planPestana, estaEnlazada, diasEntre };
+  confirmarPendientes, diaReal, rehacerDesde, planEvolucion, rangoDesde, mesDeEnlace, planPestana, planSolo, filaAportado, estaEnlazada, nombresDe, juntar, diasEntre };

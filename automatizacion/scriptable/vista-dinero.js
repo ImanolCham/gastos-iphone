@@ -46,7 +46,7 @@ function grafica(t, ancho, alto) {
 
 async function construir() {
   const g = await d.prepararGrafica();
-  const t = lib.datosDinero(g.puntos, lib.mesDe(g.ahora), g.desde);
+  const t = lib.datosDinero(lib.hastaElQueViene(g.puntos, lib.mesDe(g.ahora)), lib.mesDe(g.ahora), g.desde);
 
   const cabecera = g.w.addStack();
   cabecera.centerAlignContent();
@@ -65,7 +65,7 @@ async function construir() {
     if (ahora) {
       d.texto(cifras, `${lib.formatoNumero(ahora.total, 0)} €`, 15, d.TINTA, true);
       // Con las inversiones enlazadas, el mes en curso las cuenta a precio de hoy.
-      d.texto(cifras, (await cartera.enlazadoEn(ahora.mes)) ? "  hoy" : `  el 1 ${lib.mesCorto(ahora.mes).slice(0, 3)}`, 10, d.TENUE, false);
+      d.texto(cifras, (await cartera.de(g.modo).enlazadoEn(ahora.mes)) ? "  hoy" : `  el 1 ${lib.mesCorto(ahora.mes).slice(0, 3)}`, 10, d.TENUE, false);
     }
     cifras.addSpacer();
     if (t.hoy < t.puntos.length - 1) {

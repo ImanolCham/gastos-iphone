@@ -40,7 +40,7 @@ async function main() {
     io.guardarReglas(lib.recordarCategoria(reglas, comercio, pago.categoria));
   }
   io.guardarPago(pago, false);
-  if (!automatica) await ui.programarRecordatorio(lib.pendientesDeClasificar(await io.leerPendientes(null), null).length > 0);
+  if (!automatica) await ui.recordarPendientes();
   if (pago.eliminado) {
     await ui.avisar(pago);
     await envio.enviar(true); // puede que ya esté en el Excel, como «Sin categoría»

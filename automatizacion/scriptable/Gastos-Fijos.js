@@ -8,7 +8,7 @@ const ui = importModule("gastos-ui");
 const envio = importModule("gastos-envio");
 const perfilMod = importModule("gastos-perfil");
 
-const leer = async () => ((await io.leerResumen("fijos")) || {}).fijos || [];
+const leer = async () => lib.fijosActuales(((await io.leerResumen("fijos")) || {}).fijos || []);
 const guardar = (fijos) => io.guardarResumen({ version: 1, fijos }, "fijos");
 
 async function preguntar(titulo, mensaje, botones) {

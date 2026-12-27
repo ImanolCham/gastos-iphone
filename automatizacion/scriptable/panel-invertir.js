@@ -4,6 +4,9 @@ const lib = importModule("gastos-lib");
 const inv = importModule("gastos-fondos");
 const bolsa = importModule("gastos-bolsa");
 const cartera = importModule("gastos-cartera");
+const botes = importModule("gastos-botes");
+const graph = importModule("gastos-graph");
+const perfilMod = importModule("gastos-perfil");
 
 const euros = (n) => lib.formatoImporte(lib.redondear(n), "EUR");
 const partes = (n) => lib.formatoNumero(n, 6).replace(/,?0+$/, "");
@@ -191,13 +194,13 @@ async function preparar(estado, p, hoy, serie) {
   return REGLAS[p.que](estado, p, hoy, serie);
 }
 
-// Escribe el plan en el Excel. Devuelve las inversiones ya calculadas, o null si no había nada que cambiar.
-async function ejecutar(estado, plan) {
-  if (plan.tipo === "apuntar") return cartera.apuntar(estado, plan.movimiento, plan.extra);
-  if (plan.tipo === "valor") return cartera.ponerValor(estado, laDe(estado, plan.nombre), plan.valor);
-  if (plan.tipo === "editar") return cartera.editar(plan.id, plan.cambios, plan.extra);
-  if (plan.tipo === "borrar") return cartera.borrar(plan.id);
-  if (plan.tipo === "renombrar") return cartera.renombrar(plan.antes, plan.nuevo);
+// Escribe el plan en el Excel. Devuelve las inversiones ya calculadas, o null si no había nada que cambiar. suya: la cartera de quien sea (gastos-cartera).
+async function ejecutar(estado, plan, suya = cartera) {
+  if (plan.tipo === "apuntar") return suya.apuntar(estado, plan.movimiento, plan.extra);
+  if (plan.tipo === "valor") return suya.ponerValor(estado, laDe(estado, plan.nombre), plan.valor);
+  if (plan.tipo === "editar") return suya.editar(plan.id, plan.cambios, plan.extra);
+  if (plan.tipo === "borrar") return suya.borrar(plan.id);
+  if (plan.tipo === "renombrar") return suya.renombrar(plan.antes, plan.nuevo);
   return null;
 }
 
@@ -233,14 +236,14 @@ function esElDelPlan(m, cambios) {
 
 // Si el Excel ya tiene lo de este plan, entero o a medias (se cortó al escribirlo), lo que falta para terminarlo; si no, null. Solo reconoce lo que
 // dejó él: lo que se haya cambiado después no se toca. Lo que falta devuelve true si no se puede saber si el valor de una sin ISIN es el bueno.
-function rematar(estado, plan) {
+function rematar(estado, plan, suya) {
   const previo = plan.previo || comoEstaba(estado, plan);
   const x = estado.inversiones.find((i) => inv.mismoNombre(i.nombre, plan.nombre));
   const ahora = x && !x.isin ? x.precio || 0 : null;
   const terminar = (valor, desde, conHistoria = false) => async () => {
     const falta = typeof valor === "number" && ahora !== null && ahora !== valor;
-    if (falta && ahora === previo.valor) await cartera.ponerValor(estado, x, valor, desde, conHistoria);
-    else await cartera.actualizar({ estado, desde });
+    if (falta && ahora === previo.valor) await suya.ponerValor(estado, x, valor, desde, conHistoria);
+    else await suya.actualizar({ estado, desde });
     return falta && ahora !== previo.valor;
   };
   if (plan.tipo === "apuntar") return estado.movimientos.some((m) => m.id === plan.movimiento.id) ? terminar(plan.extra.valor, plan.movimiento.dia) : null;
@@ -254,51 +257,85 @@ function rematar(estado, plan) {
     if (soloElDia || (valor !== undefined && (ahora === previo.valor || ahora === valor))) {
       // Antes de llegar al valor: si es otro, se cambió después y se le suma la diferencia.
       const extra = valor === undefined ? {} : ahora === previo.valor || ahora === valor ? plan.extra : { valor: lib.redondear(ahora + valor - previo.valor) };
-      return async () => { await cartera.editar(plan.id, plan.cambios, extra, previo.movimiento.dia); return false; };
+      return async () => { await suya.editar(plan.id, plan.cambios, extra, previo.movimiento.dia); return false; };
     }
     return terminar(valor, [previo.movimiento.dia, m.dia].sort()[0]);
   }
   if (plan.tipo === "borrar" && !estado.movimientos.some((m) => m.id === plan.id)) {
-    if (plan.unico && x && !estado.movimientos.some((m) => inv.mismoNombre(m.nombre, plan.nombre))) return async () => { await cartera.quitarInversion(plan.nombre, plan.desde); return false; };
+    if (plan.unico && x && !estado.movimientos.some((m) => inv.mismoNombre(m.nombre, plan.nombre))) return async () => { await suya.quitarInversion(plan.nombre, plan.desde); return false; };
     return terminar(plan.valor, plan.desde, true);
   }
   if (plan.tipo === "valor" && x && ahora === plan.valor && ahora !== previo.valor) return terminar(plan.valor);
   if (plan.tipo === "renombrar" && x && x.nombre === plan.nombre) {
     if (x.donde === plan.nuevo.donde) return terminar();
     if (plan.antes === plan.nombre || estado.inversiones.some((i) => i.nombre === plan.antes)) return null;
-    return x.donde === previo.donde ? async () => { await cartera.renombrar(x.nombre, plan.nuevo); return false; } : terminar(); // faltaba el sitio
+    return x.donde === previo.donde ? async () => { await suya.renombrar(x.nombre, plan.nuevo); return false; } : terminar(); // faltaba el sitio
   }
   return null;
-}
-
-// Lo que había antes de escribir un plan: con ello se sabe después si llegó al Excel.
-function comoEstaba(estado, plan) {
-  const m = estado.movimientos.find((o) => o.id === plan.id);
-  const x = estado.inversiones.find((i) => inv.mismoNombre(i.nombre, plan.tipo === "renombrar" ? plan.antes : plan.nombre));
-  return { nombre: x ? x.nombre : null, donde: x ? x.donde : null, valor: x && !x.isin ? x.precio || 0 : null, movimiento: m ? { dia: m.dia, euros: m.euros, unidades: m.unidades, exacto: m.exacto } : null };
 }
 
 // Un pedido de la cola: lo escribe y devuelve cómo se cuenta. anotarPlan lo guarda antes en el iPhone.
 // distinto: se ha corregido después de hacer el plan; descartado: ya no se quiere. Si el plan había llegado al Excel no se deshace: se termina y se
 // dice, para cambiarlo o borrarlo como cualquier otro.
-async function hacer({ id, pedido, plan, distinto, descartado }, anotarPlan) {
+// pedido.quien: de quién es; los de antes no lo llevan y son de la primera persona. Si aún no tiene pestañas, se crean con su primera inversión.
+async function hacer(x, anotarPlan, decir = async () => {}) {
+  const quien = x.pedido.quien || "persona1";
+  const suya = cartera.de(quien);
   const hoy = inv.diaDe(new Date());
-  let estado = await cartera.leer();
-  const falta = plan && rematar(estado, plan);
+  let donde = "";
+  const paso = async (cual, texto) => { donde = cual; await decir(texto); };
+  try {
+    return await graph.conPlazo(120, async () => {
+      const texto = await hacerlo(x, anotarPlan, { suya, quien, hoy, paso });
+      return texto === null ? null : `${texto}${await enlazarSiFalta(suya, hoy, paso)}`;
+    });
+  } catch (e) {
+    if (donde && !e.noVale) e.paso = donde;
+    throw e;
+  }
+}
+
+async function empezar(suya, hoy, paso) {
+  if (perfilMod.config().soy !== 2) { // en el OneDrive de otra persona no se puede
+    await paso("al guardar la copia", "Guardando una copia de tu Excel…");
+    await botes.copiar();
+  }
+  await paso("al añadir las pestañas", "Añadiendo sus pestañas a tu Excel…");
+  await suya.crear(hoy, { seguir: true });
+  await paso("al apuntarlo", "Guardando en tu Excel…");
+  return suya.leer();
+}
+
+// Recién creadas, que la hoja del año las cuente. Si no se puede ahora, sigue el panel la próxima vez: lo apuntado ya está.
+async function enlazarSiFalta(suya, hoy, paso) {
+  if (!(await suya.porSeguir())) return "";
+  await paso("", "Enlazando con la hoja del año…");
+  const pudo = await suya.enlazarSolo(hoy).catch((e) => !e.noVale);
+  return pudo ? "" : ". Para que cuente en la hoja del año, toca «Enlazar con la pestaña del año» en Ajustes";
+}
+
+async function hacerlo({ id, pedido, plan, distinto, descartado }, anotarPlan, { suya, quien, hoy, paso }) {
+  const contar = (p) => `${p.texto}${quien === perfilMod.perfil().modo ? "" : ` (${perfilMod.config()[quien]})`}`;
+  let estado = await suya.leer().catch((e) => { if (e.codigo !== "sinTabla" || pedido.que !== "nueva" || !pedido.quien) throw e; return null; });
+  if (!estado) {
+    if (descartado) return null;
+    estado = await empezar(suya, hoy, paso);
+  }
+  const falta = plan && rematar(estado, plan, suya);
   let duda = "";
   if (falta) {
     duda = (await falta()) ? `. El valor de «${plan.nombre}» ha cambiado entre medias: comprueba que es el bueno` : "";
-    if (!distinto) return `${plan.texto}${duda}`;
-    if (descartado || plan.tipo === "apuntar") return `Esto ya había llegado a tu Excel: ${plan.texto}. ${plan.tipo === "borrar" ? "" : "Si no es lo que querías, cámbialo tocando la inversión"}${duda}`;
-    estado = await cartera.leer();
+    if (!distinto) return `${contar(plan)}${duda}`;
+    if (descartado || plan.tipo === "apuntar") return `Esto ya había llegado a tu Excel: ${contar(plan)}. ${plan.tipo === "borrar" ? "" : "Si no es lo que querías, cámbialo tocando la inversión"}${duda}`;
+    estado = await suya.leer();
     if (plan.tipo === "renombrar") pedido = { ...pedido, nombre: plan.nombre }; // ya se llama así
   }
   if (distinto) {
     // De una nueva pudo quedarse solo su fila, sin ningún apunte.
     const sola = plan && plan.tipo === "apuntar" && plan.previo && plan.previo.nombre === null && estado.inversiones.find((x) => inv.mismoNombre(x.nombre, plan.nombre));
     if (sola && !estado.movimientos.some((m) => inv.mismoNombre(m.nombre, sola.nombre))) {
-      await cartera.quitarInversion(sola.nombre, plan.movimiento.dia);
-      estado = await cartera.leer();
+      await suya.quitarInversion(sola.nombre, plan.movimiento.dia);
+      estado = await suya.leer();
     }
     if (descartado) return null;
   }
@@ -308,8 +345,8 @@ async function hacer({ id, pedido, plan, distinto, descartado }, anotarPlan) {
   // Una fila suelta que dejó el intento anterior no estaba antes.
   if (plan && plan.previo && plan.previo.nombre === null && inv.mismoNombre(plan.nombre, nuevo.nombre)) nuevo.previo.nombre = null;
   await anotarPlan(nuevo);
-  await ejecutar(estado, nuevo);
-  return `${nuevo.texto}${duda}`;
+  await ejecutar(estado, nuevo, suya);
+  return `${contar(nuevo)}${duda}`;
 }
 
 // El fondo de un ISIN, para dar de alta una inversión.

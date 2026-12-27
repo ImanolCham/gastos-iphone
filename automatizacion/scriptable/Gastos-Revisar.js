@@ -109,11 +109,11 @@ async function marcarVarios(pagos) {
   return aceptado ? pagos.filter((p) => marcados.has(p.id)) : [];
 }
 
-async function eliminarVarios(pagos, tabla, ahora) {
+async function eliminarVarios(pagos, leido, ahora) {
   const elegidos = await marcarVarios(pagos);
   if (!elegidos.length) return;
   for (const p of elegidos) ui.corregir(lib.eliminar(ui.limpiar(p)), ahora);
-  await ui.programarRecordatorio(lib.pendientesDeClasificar(await io.leerPendientes(null), tabla).length > 0);
+  await ui.recordarPendientes(leido);
   await ui.avisarYEnviar(async (estado) => {
     const n = new Notification();
     n.identifier = `gasto-${elegidos[0].id}`;
@@ -158,7 +158,7 @@ async function cambiarImporte(p) {
       `Ahora: ${lib.formatoImporte(p.importe, p.moneda)}.${fija}`, "", "puntuacion");
     if (texto === null) return null;
     try {
-      return Object.assign({}, p, { importe: lib.redondear(lib.parseNumero(texto)) });
+      return lib.conImporte(p, lib.redondear(lib.parseNumero(texto)));
     } catch (e) {
       await ui.avisarError(e.message);
     }
@@ -198,6 +198,7 @@ async function main() {
   // Antes que el Excel: si se está enviando uno en este momento, así sale de un sitio o del otro, pero no falta.
   const enviados = await leerEnviados();
   const tabla = await leerTablaSiSePuede();
+  const leido = tabla && { filas: tabla, enviados };
   const { pendientes, apuntados } = lib.listaRevision(await io.leerPendientes(null), tabla, enviados, ahora,
     perfil.yo, perfil.principal);
   const { id, acciones } = args.queryParameters || {};
@@ -215,7 +216,7 @@ async function main() {
       return;
     }
     elegido = pendientes.length ? await elegir(pendientes, apuntados.length > 0) : APUNTADOS;
-    if (elegido === VARIOS) return eliminarVarios(pendientes, tabla, ahora);
+    if (elegido === VARIOS) return eliminarVarios(pendientes, leido, ahora);
     if (elegido === APUNTADOS) elegido = await elegirApuntado(apuntados, tabla !== null);
     if (!elegido) return;
   }
@@ -229,7 +230,7 @@ async function main() {
   if (accion === "clasificar" && pago.origen === "Apple Pay") {
     io.guardarReglas(lib.recordarCategoria(reglas, pago.comercio, pago.categoria));
   }
-  await ui.programarRecordatorio(lib.pendientesDeClasificar(await io.leerPendientes(null), tabla).length > 0);
+  await ui.recordarPendientes(leido);
   await ui.avisarYEnviar((estado) => ui.avisar(pago, estado && pago.eliminado ? "se quitará del Excel más tarde" : estado));
 }
 

@@ -35,7 +35,8 @@ No subas tu Excel a GitHub: una copia hecha con Fork es pública. Pásaselo solo
 ## Qué hay aquí
 
 - `Gastos-para-instalar.zip`: instalador, guía, Excel vacío y scripts.
-- `gastos.json` y `version.json`: la versión 14, que descarga **Gastos-Actualizar**.
+- `excel-vacio.json`: el Excel vacío que guarda en tu OneDrive **Gastos-Alta** si empiezas de cero.
+- `gastos.json` y `version.json`: la versión 15, que descarga **Gastos-Actualizar**.
 - `automatizacion/`: el código de los scripts y la herramienta para adaptar un Excel. `CLAUDE.md` y `.claude/`: las instrucciones para Claude.
 
 Se genera solo; no lo edites a mano.

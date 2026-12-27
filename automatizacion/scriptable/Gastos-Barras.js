@@ -72,14 +72,14 @@ async function main() {
   } catch (e) {
     return ui.avisarError(lib.motivoParada(e).texto.replace(" · Se reintenta solo", ". Prueba dentro de un rato."));
   }
-  const antes = ((await io.leerResumen("barras")) || {}).barras || [];
+  const antes = lib.barrasActuales(((await io.leerResumen("barras")) || {}).barras);
   const siguen = antes.filter((b) => opciones.some((o) => quien(o) === quien(b)));
   const elegidas = await elegir(opciones, siguen.length ? siguen : opciones.slice(0, lib.BARRAS.length));
   if (!elegidas) return;
   const barras = [];
   for (const b of elegidas) {
-    const nueva = b.fila && !antes.some((x) => x.fila === b.fila);
-    barras.push(nueva ? Object.assign({}, b, { limite: await pedirLimite(b) }) : b);
+    const suya = antes.find((x) => quien(x) === quien(b)); // también si se ha quitado y vuelto a poner: conserva su límite
+    barras.push(suya || (b.fila ? Object.assign({}, b, { limite: await pedirLimite(b) }) : b));
   }
   io.guardarResumen({ version: 1, barras }, "barras");
   const a = new Alert();

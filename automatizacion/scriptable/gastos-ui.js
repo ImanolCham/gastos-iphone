@@ -156,7 +156,7 @@ async function preguntar(base, reglas, { manual = false, conEliminar = false, sa
   const titulo = tituloGasto(base);
   const viaje = lib.viajeDeMoneda(base.moneda, perfilMod.config().viajes);
   // En el extranjero se sugiere primero «Viajes»; en casa, lo de la última vez en ese comercio y lo que más se repite.
-  const sugerida = viaje ? "Viajes" : lib.buscarSugerencia(reglas, base.comercio);
+  const sugerida = viaje ? lib.categoriaDe("viajes") : lib.buscarSugerencia(reglas, base.comercio);
   const { otro } = perfilMod.perfil();
   const ultimo = viaje ? null : lib.repartoRecordado(await io.leerRepartos(), base.comercio, otro, manual ? null : sugerida);
   const { rapidas } = (!viaje && (await io.leerResumen("rapidas"))) || {};
@@ -166,7 +166,7 @@ async function preguntar(base, reglas, { manual = false, conEliminar = false, sa
   const { categoria } = elegida;
   let { reparto } = elegida;
   let etiqueta = null;
-  if (categoria === "Viajes" && viaje) {
+  if (categoria === lib.categoriaDe("viajes") && viaje) {
     const a = new Alert();
     a.title = titulo;
     a.message = `${viaje}: ¿qué partida?`;
@@ -341,5 +341,14 @@ async function programarRecordatorio(hayPendientes) {
   await r.schedule().catch(() => {});
 }
 
-module.exports = { limpiar, corregir, faltaPestana, limite, programarAvisosPausa, tituloGasto, preguntar, completar, avisar, avisarSinPago, avisarVarios, avisarYEnviar, avisarError, pedirNumero, pedirMeses, ELIMINAR, urlRevisar, volver, programarCierre,
-  programarRecordatorio };
+// El aviso, solo mientras quede algo por clasificar. leido: { filas, enviados } de lo que se acaba de leer del Excel, si se ha leído.
+async function recordarPendientes(leido = null) {
+  const [pagos, enviados, resumen] = await Promise.all([io.leerPendientes(null), leido ? leido.enviados : io.leerEnviados().catch(() => ({})), leido ? null : io.leerResumen().catch(() => null)]);
+  await programarRecordatorio(lib.pendientesDeClasificar(pagos, leido && leido.filas, enviados, resumen).length > 0);
+}
+
+// Lo que hay que hacer después de añadir el atajo de los pagos. Desde iOS 27 la automatización va dentro.
+const trasElAtajo = () => `Después ${parseInt(Device.systemVersion(), 10) >= 27 ? "ábrelo, toca la flecha del bloque de Wallet y enciende «Automatización»." : "crea su automatización: está en la guía, en «Haz que salte al pagar»."} Si al pagar ya te pregunta, no lo añadas: cada pago se apuntaría dos veces.`;
+
+module.exports = { trasElAtajo, limpiar, corregir, faltaPestana, limite, programarAvisosPausa, tituloGasto, preguntar, completar, avisar, avisarSinPago, avisarVarios, avisarYEnviar, avisarError, pedirNumero, pedirMeses, ELIMINAR, urlRevisar, volver, programarCierre,
+  programarRecordatorio, recordarPendientes };

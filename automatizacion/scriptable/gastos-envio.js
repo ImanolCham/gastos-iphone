@@ -72,7 +72,14 @@ const SEGUNDOS_CORTE = 60; // si en este rato no ha contestado, es que se cortó
 // Copia semanal del Excel en OneDrive, solo desde el iPhone de su dueño. El widget tiene unos segundos, así que cada paso
 // (carpeta, encargo, comprobación) se guarda y la pasada siguiente sigue desde ahí. Hasta verla en la carpeta no cuenta como
 // hecha ni se borra ninguna antigua. Devuelve el estado.
-async function copiaSemanal(ahora, yaMismo = false) {
+// De una en una: la de cada semana y una pedida a mano pueden coincidir en el panel, y saldrían dos.
+let copiando = Promise.resolve();
+function copiaSemanal(ahora, yaMismo = false) {
+  const esta = copiando.then(() => llevarCopia(ahora, yaMismo));
+  copiando = esta.catch(() => {});
+  return esta;
+}
+async function llevarCopia(ahora, yaMismo) {
   let estado = (await io.leerResumen("copia")) || {};
   if (perfilMod.config().soy === 2 || !graph.haySesion() || graph.pausa()) return estado;
   const hace = (iso) => (iso ? (ahora - new Date(iso)) / 1000 : Infinity);
@@ -215,7 +222,10 @@ async function configDelLibro() {
   const nombres = await graph.leerPersonas();
   const movimientos = nombres.FichaGastos ? JSON.parse(nombres.FichaGastos).hoja : "Movimientos";
   if (!hojas.includes(movimientos)) throw new Error("Ese Excel no tiene la hoja «Movimientos»: no es el de gastos.");
-  return { hojas, config: lib.configDesdeLibro(nombres, hojas, perfilMod.original()) };
+  const config = lib.configDesdeLibro(nombres, hojas, perfilMod.original());
+  // Los nombres que se cambiaron en las preguntas del principio, si es el Excel que se da para empezar.
+  const suyos = !config.ficha && hojas.includes("Empezar") && hojas.includes("Presupuesto") && lib.leerNombresPuestos((await graph.leerHoja(movimientos, lib.CASILLA_NOMBRES))[0][0]);
+  return { hojas, config: suyos && Object.keys(suyos).length ? { ...config, nombres: suyos } : config };
 }
 
 // Pone en la configuración de quién es el iPhone y comprueba que el Excel tiene su pestaña de este año. Devuelve su perfil.
@@ -350,7 +360,7 @@ function completar(resumen, { valores, tabla, objetivo, antes }, ahora, modo, pr
   return Object.assign(resumen, { objetivo, comparado: lib.compararMeses(tabla, ahora, modo, principal), ritmo: lib.ritmoMes(tabla, ahora, modo, principal, resumen.gastos, pasado) });
 }
 
-async function actualizarResumen(l = lector.crear()) {
+async function actualizarResumen(l) {
   const ahora = new Date();
   const perfil = perfilMod.perfil();
   const mes = lib.mesDe(ahora);
@@ -362,8 +372,19 @@ async function actualizarResumen(l = lector.crear()) {
     .map((f) => String(f.id));
   const sinCategoria = mias.filter((f) => f.categoria === lib.SIN_CATEGORIA).length;
   const resumen = completar(lib.resumenDesdeValores(leido.valores, mes, leido.limites, incluidos, sinCategoria, ahora.toISOString()), leido, ahora, perfil.modo, perfil.principal);
+  const enviados = await l.enviados();
+  // Lo que ya se había enviado y no cuenta: lo de este mes que no está en él y lo que seguía sin categoría y ya no tiene fila.
+  const [cuentan, estan] = [new Set(incluidos), new Set(tabla.map((f) => String(f.id)))];
+  resumen.quitados = Object.keys(enviados).filter((id) => (id.startsWith(lib.prefijoMes(ahora)) ? !cuentan.has(id) : enviados[id] === "provisional" && !estan.has(id)));
   io.guardarResumen(resumen);
-  return Object.assign(resumen, { tabla }); // para el panel; no se guarda
+  return Object.assign(resumen, { tabla, enviados }); // para el panel; no se guarda
+}
+
+// Lo mismo para el widget, que solo lee una vez: si mientras tanto otro script ha enviado un pago, la hoja y la tabla pueden no ser del mismo momento.
+async function resumenAlDia() {
+  const l = lector.crear();
+  const resumen = await actualizarResumen(l);
+  return (await l.seHaEnviado()) ? actualizarResumen(l.siguiente()).catch(() => resumen) : resumen;
 }
 
 // Otras pestañas del año para el widget (campo Parameter): "persona1", "persona2" o "juntos".
@@ -372,21 +393,24 @@ async function actualizarResumenDe(modo, l = lector.crear()) {
   const leido = await leerDelMes(l, modo, ahora);
   const resumen = completar(lib.resumenDesdeValores(leido.valores, lib.mesDe(ahora), leido.limites, [], 0, ahora.toISOString()), leido, ahora, modo, perfilMod.config().persona1);
   io.guardarResumen(resumen, `resumen-${modo}`);
-  return Object.assign(resumen, { tabla: leido.tabla });
+  return Object.assign(resumen, { tabla: leido.tabla, enviados: await l.enviados() });
 }
 
 const DIAS_ANIO_CERRADO = 7;
-const VERSION_HISTORICO = 2; // la 2 lleva lo gastado en cada fila; lo guardado con otra se vuelve a leer
+const VERSION_HISTORICO = 3; // la 2 lleva lo gastado en cada fila, y la 3, el dinero líquido; lo guardado con otra se vuelve a leer
 
 // Diciembre se puede tocar durante enero: el año no está cerrado hasta febrero.
-const sigueValiendo = (x, anio, ahora) => !!x && new Date(x.leido) >= new Date(Number(anio) + 1, 1, 1) && ahora - new Date(x.leido) < DIAS_ANIO_CERRADO * 86400000;
+const cerradoVale = (x, anio, ahora) => new Date(x.leido) >= new Date(Number(anio) + 1, 1, 1) && ahora - new Date(x.leido) < DIAS_ANIO_CERRADO * 86400000;
+// Los años de más allá del que viene son solo previsión: se leen una vez al día, y entre medias se ajustan al dinero con que acaba el anterior.
+const esLejano = (anio, ahora) => Number(anio) > ahora.getFullYear() + 1;
+const sigueValiendo = (x, anio, ahora) => !!x && (esLejano(anio, ahora) ? new Date(x.leido).toDateString() === ahora.toDateString() : cerradoVale(x, anio, ahora));
 
 // Las hojas de este año ya las pide el mes, con más filas.
 const leerHojaDeAnio = (l, hoja, anio, ahora) => (Number(anio) === ahora.getFullYear() ? l.hoja(hoja) : l.hoja(hoja, FILAS_ANIO));
 
-// Las pestañas de cada año que se enseñan: más allá del que viene, la previsión no dice nada.
-function aniosDe(nombres, modo, ahora) {
-  return Object.fromEntries(Object.entries(lib.hojasPorAnio(nombres, perfilMod.config(), modo)).filter(([a]) => Number(a) <= ahora.getFullYear() + 1));
+// Las pestañas de cada año. Los widgets, hasta el que viene; el panel, hasta el último que haya (lejos).
+function aniosDe(nombres, modo, ahora, lejos) {
+  return Object.fromEntries(Object.entries(lib.hojasPorAnio(nombres, perfilMod.config(), modo)).filter(([a]) => lejos || !esLejano(a, ahora)));
 }
 
 const historicoGuardado = (l, modo) => l.unaVez(`historico:${modo}`, async () => {
@@ -395,9 +419,9 @@ const historicoGuardado = (l, modo) => l.unaVez(`historico:${modo}`, async () =>
 });
 
 // Pide ya lo que va a leer actualizarHistorico, con las pestañas que había la última vez. Si han cambiado, allí se piden las que falten.
-async function pedirHistorico(l, modo, todo, ahora) {
+async function pedirHistorico(l, modo, todo, ahora, lejos = true) {
   const [recordadas, anterior] = await Promise.all([l.hojasRecordadas(), historicoGuardado(l, modo).catch(() => ({}))]);
-  for (const [anio, hojas] of Object.entries(aniosDe(recordadas, modo, ahora))) {
+  for (const [anio, hojas] of Object.entries(aniosDe(recordadas, modo, ahora, lejos))) {
     for (const h of hojas) if (todo || !sigueValiendo(anterior[h], anio, ahora)) leerHojaDeAnio(l, h, anio, ahora).catch(() => {});
   }
 }
@@ -409,19 +433,39 @@ async function actualizarHistorico(modo, todo, compartido = null) {
   const l = compartido || lector.crear();
   // Para una sola casilla no compensa pedir la lista de nombres.
   const objetivo = compartido ? leerObjetivo(l, modo) : graph.leerNombre(lector.nombreObjetivo(modo)).catch(() => null);
-  if (!compartido) pedirHistorico(l, modo, todo, ahora).catch(() => {});
+  if (!compartido) pedirHistorico(l, modo, todo, ahora, false).catch(() => {});
   const [anterior, nombres] = await Promise.all([historicoGuardado(l, modo), l.nombresHojas()]);
-  const anios = aniosDe(nombres, modo, ahora);
+  const anios = aniosDe(nombres, modo, ahora, !!compartido);
   const hojas = {};
   await Promise.all(Object.entries(anios).flatMap(([anio, suyas]) => suyas.map(async (h) => {
     const x = anterior[h];
     hojas[h] = sigueValiendo(x, anio, ahora) && !todo ? x
       : Object.assign({ leido: ahora.toISOString() }, lib.serieDeHoja((await leerHojaDeAnio(l, h, anio, ahora)).slice(0, FILAS_ANIO), anio));
   })));
-  const historico = { version: VERSION_HISTORICO, generado: ahora.toISOString(), anios, hojas, objetivo: await objetivo };
+  const historico = { version: VERSION_HISTORICO, generado: ahora.toISOString(), anios, hojas: lib.enlazarLejanos(anios, hojas, ahora.getFullYear() + 1), objetivo: await objetivo };
+  if (!compartido) { // un widget no lee los lejanos: que no los borre de lo que enseñará el panel
+    const todos = aniosDe(nombres, modo, ahora, true);
+    for (const a of Object.keys(todos)) if (!anios[a] && todos[a].every((h) => anterior[h])) Object.assign(historico.anios, { [a]: todos[a] }), todos[a].forEach((h) => { historico.hojas[h] = anterior[h]; });
+    historico.hojas = lib.enlazarLejanos(historico.anios, historico.hojas, ahora.getFullYear() + 1);
+  }
   io.guardarResumen(historico, `historico-${modo}`);
-  if (modo === perfilMod.perfil().modo) await guardarPrevision(lib.unirHistorico(historico), lib.mesDe(ahora));
+  if (modo === perfilMod.perfil().modo) await guardarPrevision(lib.hastaElQueViene(lib.unirHistorico(historico), lib.mesDe(ahora)), lib.mesDe(ahora));
   return historico;
+}
+
+// Enseña en el Excel los años ya hechos que tocan: siempre los tres que vienen (en 2028, hasta 2031). Solo si el Excel dice que los ha dejado
+// ahí alargar.py: una pestaña que haya escondido una persona se queda como está. Devuelve las que ha enseñado.
+const { ANIOS_A_LA_VISTA, NOMBRE_ANIOS } = graph;
+let mostrando = null;
+function mostrarAnios(ahora) {
+  const tocan = graph.hojasOcultas().filter((n) => Number(n.match(/\b20\d\d\b/)[0]) <= ahora.getFullYear() + ANIOS_A_LA_VISTA);
+  if (!tocan.length) return Promise.resolve([]);
+  mostrando = mostrando || (async () => {
+    if (!(await graph.hayNombre(NOMBRE_ANIOS))) return [];
+    for (const n of tocan) await graph.ensenarHoja(n);
+    return tocan;
+  })().finally(() => { mostrando = null; });
+  return mostrando;
 }
 
 // La primera previsión de cada mes, para poder decir cómo ha cambiado.
@@ -442,7 +486,7 @@ async function cierreDeMes(ahora) {
     leerLimites(lector.crear(), 1, modo === "persona2" ? config.prefijoLimite2 : "")]);
   const resumen = lib.resumenDesdeValores(valores, mes, limites, [], 0, ahora.toISOString());
   const previsiones = ((await io.leerResumen("previsiones")) || {}).meses || {};
-  return { mes, texto: lib.textoCierre(lib.unirHistorico(historico), resumen, mes, previsiones, lib.mesDe(ahora)) };
+  return { mes, texto: lib.textoCierre(lib.hastaElQueViene(lib.unirHistorico(historico), lib.mesDe(ahora)), resumen, mes, previsiones, lib.mesDe(ahora)) };
 }
 
 // Lo gastado en los últimos meses cerrados, con los límites de ahora: [resumen de cada mes].
@@ -450,19 +494,17 @@ async function mesesAnteriores(ahora, cuantos) {
   const config = perfilMod.config();
   const { modo } = perfilMod.perfil();
   const hojas = {};
-  const limites = await leerLimites(lector.crear(), 1, modo === "persona2" ? config.prefijoLimite2 : "");
+  const meses = lib.mesesCerrados(ahora, cuantos);
+  const deMes = (mes) => lib.hojaDe(config, modo, mes.slice(0, 4));
+  // Todo a la vez, para esperar a la red lo menos posible. null: ese año aún no se usaba este Excel.
+  const [limites] = await Promise.all([leerLimites(lector.crear(), 1, modo === "persona2" ? config.prefijoLimite2 : ""),
+    ...[...new Set(meses.map(deMes))].map(async (hoja) => { hojas[hoja] = await graph.leerHoja(hoja, "A1:N150").catch((e) => { if (e.codigo === "pestana") return null; throw e; }); })]);
   const resumenes = [];
-  for (const mes of lib.mesesCerrados(ahora, cuantos)) {
-    const hoja = lib.hojaDe(config, modo, mes.slice(0, 4));
-    try {
-      hojas[hoja] = hojas[hoja] || await graph.leerHoja(hoja, "A1:N150");
-    } catch (e) {
-      if (e.codigo === "pestana") continue; // ese año aún no se usaba este Excel
-      throw e;
-    }
-    resumenes.push(lib.resumenDesdeValores(hojas[hoja], mes, limites, [], 0, ahora.toISOString()));
+  for (const mes of meses) {
+    const hoja = deMes(mes);
+    if (hojas[hoja]) resumenes.push(lib.resumenDesdeValores(hojas[hoja], mes, limites, [], 0, ahora.toISOString()));
   }
   return { resumenes, limites };
 }
 
-module.exports = { pausar, cuantosEsperan, configDelLibro, ponerPersona, apuntarFijos, arreglarIds, copiaSemanal, copiaAhora, mesesAnteriores, adelantar, enviar, actualizarResumen, actualizarResumenDe, actualizarHistorico, pedirHistorico, leerDelMes, cierreDeMes };
+module.exports = { pausar, cuantosEsperan, configDelLibro, ponerPersona, apuntarFijos, arreglarIds, copiaSemanal, copiaAhora, mesesAnteriores, adelantar, enviar, actualizarResumen, resumenAlDia, actualizarResumenDe, actualizarHistorico, pedirHistorico, mostrarAnios, leerDelMes, cierreDeMes };
