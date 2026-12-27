@@ -14,6 +14,8 @@ Calcula una media hora. Hazlo en orden: cada paso necesita el anterior.
 | 6 | Lo pruebas | imprescindible |
 | 7 | Apuntas tus inversiones | si inviertes, y cuando quieras |
 
+**¿Ya lo tenías instalado?** No repitas estos pasos: ve a [Si ya lo usabas](#si-ya-lo-usabas).
+
 ## Qué hay en la carpeta
 
 - **Gastos.xlsx**: el Excel, vacío. No tienes que hacer nada con él: el iPhone guarda uno igual en tu OneDrive.
@@ -125,7 +127,7 @@ Necesita Scriptable 1.8 o posterior. Si al tocarlo dice que no encuentra el ataj
 
 Es una pantalla dentro de Scriptable con lo mismo que los widgets y más detalle. Se abre tocando el nombre del mes en **Gastos-Widget**, tocando **Gastos-Anual** o **Gastos-Dinero**, o ejecutando **Gastos-Panel**.
 
-- **Mes:** en qué se ha ido. Toca una barra y salen sus gastos; toca un gasto y lo corriges o lo eliminas ahí mismo. Debajo tienes lo de cada día y, con las flechas, los meses anteriores.
+- **Mes:** en qué se ha ido. Toca una barra y salen sus gastos; toca un gasto y lo corriges o lo eliminas ahí mismo. Debajo tienes lo de cada día y, con las flechas, los meses anteriores. Con la **lupa** buscas un gasto por el sitio, la categoría o el importe.
 - **Año:** ingresos, gastos, un mapa por categorías y tu dinero total. Toca una gráfica para leer la cifra.
 - **Patrimonio:** lo que tienes (un piso, un coche…) y lo que debes, con el nombre y el valor que tú pongas. El total suma también tu dinero líquido y tus inversiones, que salen solos, y tiene su propia gráfica. Si sois dos, cada persona tiene el suyo y «Juntos» los suma. Lo que añades ahí no cambia tu dinero total ni tus gastos. Cambia el valor cuando quieras; lo de antes se queda en la gráfica.
 - **Botes:** para ir guardando para algo. Si sois dos, cada persona tiene los suyos y en «Juntos» se ven todos; los primeros de cada una los crea quien instaló el Excel, eligiendo arriba de quién son. Crea los que quieras, con una meta y una cantidad que se aporta automáticamente cada mes si te hace falta. Lo que aportas cuenta como gasto de ese mes; lo que gastas del bote, no, porque ya contó. Puedes pasar dinero de uno a otro, corregir o borrar cualquier apunte (tócalo) y, en **Cambiar o borrar**, cerrar un bote guardando sus apuntes o borrarlo del todo. Al crear el primero, el iPhone guarda una copia de tu Excel y le añade las pestañas «Mis botes» y «Apuntes de botes». También te pregunta en qué fila de la hoja del año contar lo que aportes: en una nueva, justo encima de «TOTAL GASTO», o en una de las que tienes a cero. La que elijas se llamará «GASTO OTROS BOTES» y el total la suma. Si eliges «En ninguna», lo que aportes no cuenta como gasto. No cambies el nombre de esas pestañas ni de esa fila. Si lo que hay no es lo que debería, toca **Corregir total** y pon la cifra buena: no cuenta como gasto. Si tu Excel ya tenía una hoja BOTES, **Juntar estos botes con los nuevos** hace que funcionen igual que los demás desde el mes siguiente, sin cambiar el gasto.
@@ -139,7 +141,29 @@ Si compartís el Excel, arriba eliges ver lo tuyo, lo de la otra persona o lo de
 
 Sale al momento con lo último guardado y se pone al día solo. El calendario solo puede enseñar lo que tiene día: lo que escribes a mano en la hoja del año sale aparte, como «sin día».
 
-Para tenerlo como un icono más, crea un atajo en la app Atajos con la acción **Abrir URL** y esta dirección: `scriptable:///run?scriptName=Gastos-Panel`. Ponle de nombre «Gastos» y elige **Añadir a pantalla de inicio**.
+**Para tenerlo como un icono más:**
+
+1. En **Atajos**, toca **+** y añade la acción **Abrir URL**.
+2. Pega esta dirección: `scriptable:///run?scriptName=Gastos-Panel`
+3. Ponle de nombre «Gastos» y elige **Añadir a pantalla de inicio**.
+
+### Tu primer bote
+
+1. En el panel, abre **Botes** y toca **Crear un bote**. Si ya tienes alguno, también puedes tocar **＋** y luego **Nuevo**.
+2. Pon el nombre y lo que ya tengas guardado. Lo que ya tienes no cuenta como gasto.
+3. Elige dónde contar lo que aportes. Si no lo tienes claro, **En una fila nueva**: sale como gasto del mes y no usa ninguna de tus filas.
+4. Si quieres, pon una meta, para cuándo y lo que aportas cada mes. Lo de cada mes se aporta solo el día 1, desde el mes que viene.
+5. Toca **Crear** y deja el panel abierto: la primera vez puede tardar unos minutos. Si sales, sigue al volver.
+
+Después, en cada bote tienes **Aportar**, **Gastar** y **Corregir total**.
+
+### Tu patrimonio
+
+1. En el panel, abre **Patrimonio** y toca **Añadir lo primero**.
+2. Pon el nombre, elige **Lo tengo** o **Lo debo** y escribe la cantidad. Si ya lo tenías, cambia el día: así la gráfica no da un salto.
+3. Toca **Añadir**. Tu dinero y tus inversiones no los pongas: salen solos.
+
+Para cambiar cuánto vale algo, tócalo en la lista.
 
 ## 6. Pruébalo
 
@@ -226,9 +250,19 @@ Si compartes el Excel y has cambiado de archivo, manda el enlace nuevo: **Ajuste
 
 ## Si ya lo usabas
 
-Ejecuta **Gastos-Actualizar** en Scriptable. Tu Excel sirve igual y no tienes que repetir ningún paso. Lo que quizá no tengas puesto:
+Tu Excel sirve igual, con todo lo apuntado. No vuelvas a instalar nada ni añadas otro atajo: cada pago se apuntaría dos veces.
 
-- **El panel**, con tus botes y tu patrimonio: ejecuta **Gastos-Panel** una vez.
+1. En Scriptable, ejecuta **Gastos-Actualizar** y toca **Actualizar**. Da igual qué versión tengas: pasa directamente a la última. Al acabar te dice cuál tienes.
+2. Ejecuta **Gastos-Panel** y déjalo abierto un par de minutos. La primera vez puede tardar algo más.
+3. Si aún no lo tienes como un icono, ponlo: está en [El panel](#el-panel).
+
+Mientras tanto, si tu Excel salió de esta carpeta antes de la versión 15, el iPhone corrige solo un fallo que tenía: la línea **GASTO REAL %** restaba la luz en vez del móvil. Antes guarda una copia. Si sales antes de que acabe, lo intenta otro día.
+
+**Si tu Excel sigue vacío** porque nunca llegaste a poner tus cifras, no lo rellenes a mano: en el panel, **Ajustes** → **Poner tus cifras**. Son las nueve preguntas del paso 3.
+
+Lo que quizá no tengas puesto:
+
+- **Botes y patrimonio:** cómo empezar está en [Tu primer bote](#tu-primer-bote) y [Tu patrimonio](#tu-patrimonio).
 - **Inversiones:** haz el paso 7.
 - **Widgets en grande vertical:** paso 5.
 - **Objetivo de ahorro:** si en la hoja **Presupuesto** no hay una casilla **Ahorro objetivo**, se usa el 40 %. Para poder cambiarlo, abre el Excel en un ordenador, escribe tu número en una casilla vacía de esa hoja, déjala seleccionada, escribe `ObjetivoAhorro` en el recuadro que hay a la izquierda de la barra de fórmulas y pulsa Intro.
@@ -250,5 +284,6 @@ Ejecuta **Gastos-Actualizar** en Scriptable. Tu Excel sirve igual y no tienes qu
 - **Cada pago se apunta dos veces:** tienes dos automatizaciones encendidas. Deja solo una.
 - **Al pagar sale «No ha llegado ningún pago», o el importe o el comercio salen mal:** borra el atajo y añádelo otra vez con el enlace del paso 4.
 - **El widget dice «En pausa»:** tócalo y elige **Reanudar**.
+- **Al aportar a un bote dice «hay un texto donde va la cifra de este mes»:** abre el Excel, ve a la pestaña y la casilla que te dice, pon un número (un 0 vale) y vuelve a probar.
 - **No encuentra un ISIN:** cópialo otra vez de su ficha. Si sigue sin salir, usa **No tiene ISIN** y pon su valor a mano.
 - **El instalador no funciona:** añade a Scriptable los 22 archivos de la carpeta **Scripts**, sin cambiarles el nombre, y sigue por el paso 3.
