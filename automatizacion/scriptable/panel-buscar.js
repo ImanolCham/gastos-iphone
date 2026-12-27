@@ -6,7 +6,7 @@ const ESTILO = `
 .busca input::placeholder,.entre input::placeholder{color:var(--tenue);opacity:.8}
 .escoge{display:flex;flex-wrap:wrap;gap:8px}.escoge button{min-height:44px;padding:0 14px;border-radius:22px;background:var(--pista);font-size:15px}.escoge .si{background:var(--tinta);color:var(--hoja);font-weight:600}
 .entre{display:flex;align-items:center;gap:8px;margin-top:10px}.entre label{flex:1;min-width:0;display:flex;align-items:center;gap:8px;padding:0 12px;border-radius:12px;background:var(--pista);font-size:14px;color:var(--tenue)}
-.buscar .chips button{min-height:44px;border-radius:22px}.buscar h3.eldia:first-child{margin-top:0}.mas-filas{width:100%;justify-content:center}
+.buscar h3.eldia:first-child{margin-top:0}.mas-filas{width:100%;justify-content:center}
 `;
 
 // Se ejecuta dentro de la página: solo puede usar lo que recibe y parseNumero, formatoNumero (gastos-lib). Lo elegido va en estado.buscar.

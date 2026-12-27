@@ -421,8 +421,9 @@ function fusionarPagos(lista) {
 }
 
 function formatoNumero(n, decimales) {
-  const signo = n < 0 ? "-" : "";
-  const [entero, dec] = Math.abs(n).toFixed(decimales).split(".");
+  const cifra = Math.abs(n).toFixed(decimales);
+  const signo = n < 0 && Number(cifra) ? "-" : ""; // -0,3 sin decimales es 0, no -0
+  const [entero, dec] = cifra.split(".");
   return signo + entero.replace(/\B(?=(\d{3})+(?!\d))/g, ".") + (dec ? `,${dec}` : "");
 }
 

@@ -283,6 +283,8 @@ async function enLaHoja({ pedido, plan, distinto, descartado }, anotarPlan) {
     x.antes = await casilla(x);
     x.iguales = iguales(x);
     if (x.suma < 0 && !veces(x.antes, x.trozo)) throw noVale(`Ya no está tal cual en tu Excel. Cámbialo ahí: pestaña «${x.hoja}», casilla ${x.celda}.`);
+    // Sumarle algo a un texto («pendiente») daría un error que se llevaría por delante el total del mes.
+    if (!/^=/.test(String(x.antes).trim()) && !Number.isFinite(Number(x.antes))) throw noVale(`En tu Excel hay un texto donde va la cifra de este mes: pestaña «${x.hoja}», casilla ${x.celda}. Pon ahí un número y vuelve a probar.`);
     await anotarPlan(x);
     await graph.escribirFormulas(x.hoja, x.celda, [[x.suma > 0 ? anadirTrozo(x.antes, x.trozo) : quitarTrozo(x.antes, x.trozo)]]);
   }

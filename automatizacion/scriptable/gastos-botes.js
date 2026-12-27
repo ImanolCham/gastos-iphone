@@ -921,7 +921,9 @@ function crear(quien) {
     // Lo que hay de verdad: la diferencia va como lo que ya se tenía, que no cuenta como gasto.
     if (p.que === "ajustar") {
       const total = leerTotal(p.importe);
-      const importe = lib.redondear(total - saldo);
+      // Si se pidió sin conexión y llega otro mes, lo de después (lo de cada mes, sobre todo) va aparte: no estaba en lo que se veía al corregir.
+      const despues = suma(lineasDe(estado, b.nombre).filter((x) => mesDeDia(x.dia) > mes));
+      const importe = lib.redondear(total - saldo + despues);
       if (!importe) throw noVale(`En «${b.nombre}» ya hay ${euros(total)}.`);
       return { lineas: [{ id, dia: hoy, bote: b.nombre, que: INICIAL, importe, concepto: CORRECCION }], texto: `${b.nombre}: ahora hay ${euros(total)}` };
     }
