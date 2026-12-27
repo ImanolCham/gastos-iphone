@@ -3,18 +3,18 @@ const ESTILO = `
 .form header{gap:8px;padding-left:8px}.form header h1{text-align:center;font-size:17px}.form header button,.form header a{padding:0 10px;font-size:16px;color:var(--azul)}.form header .guardar{font-weight:700}
 .form main{padding-bottom:calc(env(safe-area-inset-bottom) + 96px)}.cuanto{display:flex;align-items:baseline;justify-content:center;gap:6px;font-size:40px;font-weight:700}.cuanto input{max-width:75%;text-align:right;font-size:40px;font-weight:700}
 .form input,.form select{font-family:inherit;color:inherit;background:none;border:0;border-radius:0;outline:0;padding:0;margin:0;min-width:0}.form .que{display:block;width:100%;min-height:44px;font-size:17px;text-align:center;border-top:1px solid var(--linea);margin-top:8px;padding-top:4px}.form ::placeholder{color:var(--tenue);opacity:.7}
-.opc{display:grid;grid-template-columns:1fr 1fr;gap:8px}.opc button{min-width:0;min-height:46px;padding:4px 6px;border-radius:14px;background:var(--pista);font-size:15px;line-height:1.2;text-align:center}.opc:not(.cat) button:last-child:nth-child(odd){grid-column:1/-1}
-.cat{grid-template-columns:repeat(3,minmax(0,1fr))}.cat button{min-height:68px;font-size:13px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px}.cat svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
-.pie{position:fixed;left:0;right:0;bottom:0;z-index:2;padding:14px 12px calc(env(safe-area-inset-bottom) + 10px);background:linear-gradient(transparent,var(--fondo) 14px)}.form .pie a{display:flex;align-items:center;justify-content:center;max-width:536px;min-height:52px;margin:auto;border-radius:16px;background:var(--accion);color:#fff;font-size:17px;font-weight:700}
+.opc{display:grid;grid-template-columns:1fr 1fr;gap:8px}.opc button{min-width:0;min-height:46px;padding:4px 6px;border-radius:var(--radio2);background:var(--pista);font-size:15px;line-height:1.2;text-align:center}.opc:not(.cat) button:last-child:nth-child(odd){grid-column:1/-1}
+.cat{grid-template-columns:repeat(3,minmax(0,1fr))}.cat button{min-height:68px;font-size:13px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px}.cat svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}.cat .emoji{display:flex;align-items:center;height:24px;font-size:22px;line-height:1}
+.pie{position:fixed;left:0;right:0;bottom:0;z-index:2;padding:14px 12px calc(env(safe-area-inset-bottom) + 10px);background:linear-gradient(transparent,var(--fondo) 14px)}.form .pie a{display:flex;align-items:center;justify-content:center;max-width:536px;min-height:52px;margin:auto;border-radius:calc(var(--radio2) + 2px);background:var(--accion);color:var(--sobre);font-size:17px;font-weight:700}
 .sitios{display:flex;gap:8px;overflow-x:auto;margin:0 -12px 12px;padding:0 12px;scrollbar-width:none}.sitios button{flex:none;min-height:44px;max-width:60vw;padding:0 14px;border-radius:22px;background:var(--hoja);font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.sitios .si{background:var(--tinta);color:var(--hoja);font-weight:600}
 .opc .si{background:var(--tinta);color:var(--hoja);font-weight:600}
-.ajuste{display:flex;align-items:center;gap:10px;min-height:48px;font-size:15px;width:100%;border-top:1px solid var(--linea)}.ajuste:first-of-type{border:0}.ajuste>:first-child{flex:1}.ajuste input,.ajuste select{font-size:17px;font-weight:600;text-align:right;min-height:44px}.ajuste input{width:6em}.ajuste .paso{margin:6px 0;min-width:44px;min-height:44px;border-radius:12px;background:var(--pista);text-align:center;font-size:20px}.ajuste .paso+b{min-width:24px;text-align:center}
+.ajuste{display:flex;align-items:center;gap:10px;min-height:48px;font-size:15px;width:100%;border-top:1px solid var(--linea)}.ajuste:first-of-type{border:0}.ajuste>:first-child{flex:1}.ajuste input,.ajuste select{font-size:17px;font-weight:600;text-align:right;min-height:44px}.ajuste input{width:6em}.ajuste .paso{margin:6px 0;min-width:44px;min-height:44px;border-radius:calc(var(--radio2) - 2px);background:var(--pista);text-align:center;font-size:20px}.ajuste .paso+b{min-width:24px;text-align:center}
 .tic{width:50px;height:30px;border-radius:15px;padding:2px;background:var(--apagado)}.tic::before{content:"";display:block;width:26px;height:26px;border-radius:13px;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3)}.tic.si{background:var(--verde)}.tic.si::before{margin-left:20px}.partido:empty,#a-nota:empty{display:none}.partido{margin:10px 0 0;font-size:15px;font-weight:600;min-height:21px;font-variant-numeric:tabular-nums}
-.fallo{background:var(--rojo);color:#fff}.quitar{display:block;width:100%;min-height:48px;text-align:center;color:var(--mal);font-weight:600}a.quitar{display:flex;align-items:center;justify-content:center;border-radius:14px;background:var(--rojo);color:#fff}
+.fallo{background:var(--peligro);color:#fff}.quitar{display:block;width:100%;min-height:48px;text-align:center;color:var(--quitar);font-weight:600}a.quitar{display:flex;align-items:center;justify-content:center;border-radius:var(--radio2);background:var(--peligro);color:#fff}
 `;
 
 // Se ejecuta dentro de la página: solo puede usar lo que recibe y parseNumero, formatoNumero (gastos-lib).
-function formulario({ h, justo, datos, pintar, linea }) {
+function formulario({ h, justo, datos, pintar, linea, icono, est }) {
   let f = null; // lo escrito
   let marcas = null; // en la lista, los que se van a eliminar juntos
   let borrando = 0;
@@ -113,16 +113,8 @@ function formulario({ h, justo, datos, pintar, linea }) {
   }
 
   const opciones = (que, pares, elegida) => h`<div class="opc">${pares.map(([v, t]) => h`<button data-ir="f.${que}:${v}" class="${v === elegida ? "si" : ""}" aria-pressed="${String(v === elegida)}">${t}</button>`)}</div>`;
-  // Un dibujo por categoría; las que no son de siempre (un Excel adaptado) llevan una etiqueta.
-  const DIBUJOS = {
-    "Compra comida": "M3 5h2.5l2 10h10l2-7.5H6.2M9 19.5h.01M16 19.5h.01", "Limpieza": "M12 3.5c3 4 5.5 6.6 5.5 10a5.5 5.5 0 0 1-11 0c0-3.4 2.5-6 5.5-10z", "Cosas de la casa": "M4 11l8-7 8 7M6 9.5V20h12V9.5M10 20v-5h4v5",
-    "Ocio": "M5.5 4.5h13L12 12.5zM12 12.5v7M8.5 19.5h7", "Extras": "M12 4l2.3 5.2 5.7.6-4.3 3.8 1.2 5.6-4.9-2.9-4.9 2.9 1.2-5.6L4 9.8l5.7-.6z", "Viajes": "M4 8h16v11H4zM9 8V5h6v3M8.5 8v11M15.5 8v11",
-    "Gasolina": "M5 20V5h8v15M3.5 20h11M7.5 8.5h3M13 11h2.5v5.5a1.5 1.5 0 0 0 3 0V9L16 6.5", "Transporte": "M5 5h14v12H5zM5 11.5h14M8 17v2.5M16 17v2.5M8.5 14.3h.01M15.5 14.3h.01", "Ropa": "M9 4L4 6.5 5.5 11 8 10v10h8V10l2.5 1L20 6.5 15 4a3 3 0 0 1-6 0z",
-    "Cuidado personal": "M12 19.5C5 15 4 11.5 4 9a4 4 0 0 1 8-1 4 4 0 0 1 8 1c0 2.5-1 6-8 10.5z", "Peluquería": "M8.2 7.8L19 19M8.2 16.2L19 5M6 8.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM6 20.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z",
-  };
-  const dibujo = (c) => DIBUJOS[(hay().eran || {})[c] || c] || (c === hay().ingreso ? "M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19.5h14" : "M4 4h7.5l8.5 8.5-7.5 7.5L4 11.5zM8 8h.01");
   // primeras: las de la barra del widget que se ha tocado.
-  const casillas = (todas) => h`<div class="opc cat">${todas.map((c) => h`<button data-ir="f.categoria:${c}" class="${c === f.categoria ? "si" : ""}" aria-pressed="${String(c === f.categoria)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${dibujo(c)}"/></svg><span>${c}</span></button>`)}</div>`;
+  const casillas = (todas) => h`<div class="opc cat">${todas.map((c) => h`<button data-ir="f.categoria:${c}" class="${c === f.categoria ? "si" : ""}" aria-pressed="${String(c === f.categoria)}">${icono(c)}<span>${c}</span></button>`)}</div>`;
   const tic = (que, texto, puesto) => h`<button class="ajuste" data-ir="f.${que}:" role="checkbox" aria-checked="${String(puesto)}"><span>${texto}</span><span class="tic ${puesto ? "si" : ""}"></span></button>`;
 
   // Los sitios de siempre: ponen de un toque qué es, la categoría y el reparto. Solo en uno nuevo.
@@ -154,7 +146,9 @@ function formulario({ h, justo, datos, pintar, linea }) {
   function ver(aviso) {
     if (lista && !f) return verLista(aviso);
     const { otro, categorias, ingreso, partidas, monedas, maximoMeses } = hay();
-    const suyas = f.primeras || [];
+    // Delante, las del widget que se ha tocado; después, las que la persona quiere primero (estilo.primero, con los nombres de siempre).
+    const mias = est().primero.map((p) => categorias.find((c) => c === p || (hay().eran || {})[c] === p)).filter(Boolean);
+    const suyas = [...new Set((f.primeras || []).concat(mias))];
     const todas = suyas.concat(categorias.filter((c) => !suyas.includes(c)), (!f.id && !f.fijo) || f.categoria === ingreso ? [ingreso] : []);
     const o = opcion();
     const repartos = esIngreso() ? (otro ? [["todo", "Mío"], ["suyo", `De ${otro}`]] : [])
@@ -174,7 +168,7 @@ function formulario({ h, justo, datos, pintar, linea }) {
         ${f.id ? "" : h`<label class="ajuste"><span>Moneda</span><select data-campo="moneda">${monedas.map((m) => h`<option ${m === f.moneda ? "selected" : ""}>${m}</option>`)}</select></label>`}
         ${f.enMeses && f.moneda === "EUR" ? h`<label class="ajuste"><span>Repartir en varios meses</span><select data-campo="meses">${Array.from({ length: maximoMeses }, (_, i) => h`<option value="${i + 1}" ${f.meses === i + 1 ? "selected" : ""}>${i ? `${i + 1} meses` : "No"}</option>`)}</select></label>` : ""}</section>`
         : h`<button class="boton" data-ir="f.mas:" style="padding:0 6px">Devolución${f.id ? "" : ", otra moneda"}${f.enMeses && f.moneda === "EUR" ? ", varios meses" : ""} ›</button>`}
-      ${f.fijo && f.fijo.id ? h`<a class="quitar" href="#" data-pide="quitarFijo" style="background:none;color:var(--mal)">Quitar este gasto fijo</a>` : !f.id ? "" : f.borrar ? h`<section class="hoja"><p style="margin:0 0 12px">¿Eliminar este gasto? Se borrará de tu Excel y dejará de contar.</p><a class="quitar" href="#" data-pide="eliminar">Eliminar</a><button class="quitar" style="color:inherit" data-ir="f.borrar:">No, dejarlo</button></section>` : h`<button class="quitar" data-ir="f.borrar:">Eliminar gasto</button>`}</main><div class="pie"><a id="f-guardar2" href="#" data-pide="guardar">${f.guardando ? "Guardando…" : f.id || f.fijo ? "Guardar" : "Apuntar"}</a></div></div>`;
+      ${f.fijo && f.fijo.id ? h`<a class="quitar" href="#" data-pide="quitarFijo" style="background:none;color:var(--quitar)">Quitar este gasto fijo</a>` : !f.id ? "" : f.borrar ? h`<section class="hoja"><p style="margin:0 0 12px">¿Eliminar este gasto? Se borrará de tu Excel y dejará de contar.</p><a class="quitar" href="#" data-pide="eliminar">Eliminar</a><button class="quitar" style="color:inherit" data-ir="f.borrar:">No, dejarlo</button></section>` : h`<button class="quitar" data-ir="f.borrar:">Eliminar gasto</button>`}</main><div class="pie"><a id="f-guardar2" href="#" data-pide="guardar">${f.guardando ? "Guardando…" : f.id || f.fijo ? "Guardar" : "Apuntar"}</a></div></div>`;
   }
 
   const TOCAR = {

@@ -13,6 +13,7 @@ const lector = importModule("gastos-lector");
 const cuestionario = importModule("gastos-cuestionario");
 const { opcionDe } = importModule("panel-apuntar");
 const version = importModule("gastos-version");
+const { limpiar } = importModule("panel-estilo");
 
 const MESES = 3;
 const dueno = () => perfilMod.config().soy !== 2;
@@ -41,6 +42,37 @@ async function locales() {
   return { cuestionario: { ...preguntas, atajo: sinAtajo && version.atajo ? { url: version.atajo, texto: ui.trasElAtajo() } : null, ensayo: !!perfilMod.original() },
     pausa: pausa ? lib.horaDatos(pausa.toISOString(), new Date()) : null, dueno: dueno(), version: version.numero, vistas: lasVistas, copia: copia && copia.hecha ? lib.fechaLocalIso(new Date(copia.hecha)).slice(0, 10) : null,
     fijos: fijos.slice().sort((a, b) => a.dia - b.dia).map(({ id, dia, pago }) => ({ id, dia, comercio: pago.comercio, importe: pago.importe, moneda: pago.moneda, categoria: pago.categoria, reparto: pago.reparto, forma: opcionDe(pago) })) };
+}
+
+// ---- El estilo de la app (Personalizar). Es de este iPhone y el Excel no se toca. antes: lo de antes de lo último guardado, para volver.
+// Si no se puede leer, no se guarda nada encima.
+const leerEstilo = () => io.leerResumen("estilo").catch(() => { throw new Error("No puedo leer tu estilo: está en iCloud y no hay conexión. No he cambiado nada."); });
+function escribirEstilo(estilo, antes, hecho) {
+  const guardado = { version: 1, estilo, antes };
+  io.guardarResumen(guardado, "estilo");
+  return { hecho, estilo: guardado };
+}
+async function guardarEstilo({ estilo }) {
+  const g = await leerEstilo();
+  const [nuevo, era] = [limpiar(estilo), limpiar(g && g.estilo)];
+  const cambia = JSON.stringify(nuevo) !== JSON.stringify(era);
+  return escribirEstilo(nuevo, cambia ? era : (g && g.antes) || null, "Guardado");
+}
+async function volverEstilo() {
+  const g = await leerEstilo();
+  if (!g || !g.antes) throw new Error("No hay nada a lo que volver.");
+  return escribirEstilo(limpiar(g.antes), limpiar(g.estilo), "Como estaba antes");
+}
+
+// Lo que se copia para pegárselo a una IA o a otra persona, y lo que se pega de vuelta. La página no puede tocar el portapapeles.
+async function copiarTexto({ texto }) {
+  Pasteboard.copy(String(texto));
+  return { copiado: true };
+}
+async function pegarTexto() {
+  const pegado = Pasteboard.paste();
+  if (!pegado || !String(pegado).trim()) throw new Error("No hay nada copiado.");
+  return { pegado: String(pegado) };
 }
 
 // ---- Límites
@@ -347,7 +379,7 @@ async function instalarla() {
   return { instalado: true, titulo: "Listo", parrafos: [`Ya tienes la versión ${paquete.version}. Tus datos y la conexión con el Excel siguen igual.`, "Para usarla, abre el panel otra vez."], botones: [["Abrir otra vez", { abrir: "scriptable:///run?scriptName=Gastos-Panel" }]] };
 }
 
-const QUE = { limites, guardarLimites, barras, guardarBarras, quitarFijo, resumen, empezar, crear, enlace, enlazar, pausa, pausar, reanudar, libros, comprobar, cambiar, compartir, crearEnlace, copia, copiar, actualizar, instalar: instalarla, cuestionario: preguntas, guardarPaso, ensayar, atajoVisto };
+const QUE = { limites, guardarLimites, barras, guardarBarras, quitarFijo, resumen, empezar, crear, enlace, enlazar, pausa, pausar, reanudar, libros, comprobar, cambiar, compartir, crearEnlace, copia, copiar, actualizar, instalar: instalarla, cuestionario: preguntas, guardarPaso, ensayar, atajoVisto, guardarEstilo, volverEstilo, copiarTexto, pegarTexto };
 
 // Contesta siempre: con lo que hay que enseñar o con { error }.
 async function atender(p) {

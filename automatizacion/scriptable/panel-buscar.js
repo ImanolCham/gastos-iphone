@@ -1,16 +1,16 @@
 // panel-buscar.js — la pantalla del panel para buscar entre los gastos de los últimos 12 meses. buscador() viaja como texto dentro del HTML, junto a pagina().
 const ESTILO = `
-.conlupa{display:flex;gap:8px;align-items:center;margin:0 0 12px}.conlupa .partes{flex:1;min-width:0;margin:0}.lupa{flex:none;width:50px;height:50px;border-radius:13px;background:var(--pista);color:var(--tenue);display:flex;align-items:center;justify-content:center;gap:8px;font-size:15px}.lupa.sola{flex:1}
+.conlupa{display:flex;gap:8px;align-items:center;margin:0 0 12px}.conlupa .partes{flex:1;min-width:0;margin:0}.lupa{flex:none;width:50px;height:50px;border-radius:calc(var(--radio2) - 1px);background:var(--pista);color:var(--tenue);display:flex;align-items:center;justify-content:center;gap:8px;font-size:15px}.lupa.sola{flex:1}
 .lupa svg,.busca svg{flex:none;width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
-.busca{display:flex;align-items:center;gap:8px;min-height:48px;margin:0 0 12px;padding:0 4px 0 14px;border-radius:14px;background:var(--hoja);color:var(--tenue)}.busca input,.entre input{flex:1;min-width:0;min-height:48px;padding:0;border:0;border-radius:0;outline:0;background:none;color:var(--tinta);font:17px -apple-system,system-ui,sans-serif;-webkit-appearance:none}.busca button{width:44px;height:44px;text-align:center;font-size:20px}.busca button[hidden]{display:none}
+.busca{display:flex;align-items:center;gap:8px;min-height:48px;margin:0 0 12px;padding:0 4px 0 14px;border-radius:var(--radio2);background:var(--hoja);color:var(--tenue)}.busca input,.entre input{flex:1;min-width:0;min-height:48px;padding:0;border:0;border-radius:0;outline:0;background:none;color:var(--tinta);font:17px var(--letra);-webkit-appearance:none}.busca button{width:44px;height:44px;text-align:center;font-size:20px}.busca button[hidden]{display:none}
 .busca input::placeholder,.entre input::placeholder{color:var(--tenue);opacity:.8}
 .escoge{display:flex;flex-wrap:wrap;gap:8px}.escoge button{min-height:44px;padding:0 14px;border-radius:22px;background:var(--pista);font-size:15px}.escoge .si{background:var(--tinta);color:var(--hoja);font-weight:600}
-.entre{display:flex;align-items:center;gap:8px;margin-top:10px}.entre label{flex:1;min-width:0;display:flex;align-items:center;gap:8px;padding:0 12px;border-radius:12px;background:var(--pista);font-size:14px;color:var(--tenue)}
+.entre{display:flex;align-items:center;gap:8px;margin-top:10px}.entre label{flex:1;min-width:0;display:flex;align-items:center;gap:8px;padding:0 12px;border-radius:calc(var(--radio2) - 2px);background:var(--pista);font-size:14px;color:var(--tenue)}
 .buscar h3.eldia:first-child{margin-top:0}.mas-filas{width:100%;justify-content:center}
 `;
 
 // Se ejecuta dentro de la página: solo puede usar lo que recibe y parseNumero, formatoNumero (gastos-lib). Lo elegido va en estado.buscar.
-function buscador({ h, justo, datos, pintar, movimiento, de, estado }) {
+function buscador({ h, justo, cubrir, datos, pintar, movimiento, de, estado }) {
   const DE_GOLPE = 60; // filas que se pintan sin pedir más
   const CUANDO = [["1", "Este mes"], ["3", "3 meses"], ["12", "12 meses"]];
   const IMPORTES = [["", "10", "Menos de 10 €"], ["10", "50", "De 10 a 50 €"], ["50", "", "Más de 50 €"], ["100", "", "Más de 100 €"]];
@@ -60,7 +60,7 @@ function buscador({ h, justo, datos, pintar, movimiento, de, estado }) {
     const { cats, desde, hasta } = b();
     const [d, a] = [numero(desde), numero(hasta)];
     const importe = d !== null && a !== null ? `${justo(d)} – ${justo(a)}` : d !== null ? `Desde ${justo(d)}` : a !== null ? `Hasta ${justo(a)}` : "Importe";
-    return h`${chip("cats", cats.length ? `${cats[0]}${cats.length > 1 ? ` +${cats.length - 1}` : ""}` : "Categoría", cats.length)}${chip("importe", importe, d !== null || a !== null)}${chip("mas", masPuestos() ? `Más · ${masPuestos()}` : "Más", masPuestos())}
+    return h`${chip("cats", cats.length ? `${cats[0]}${cats.length > 1 ? ` +${cats.length - 1}` : ""}` : "Categoría", cats.length)}${chip("importe", h`<span data-fijo>${importe}</span>`, d !== null || a !== null)}${chip("mas", masPuestos() ? `Más · ${masPuestos()}` : "Más", masPuestos())}
       ${hayFiltros() ? h`<button data-ir="q.limpiar:">Quitar todo</button>` : ""}`;
   }
 
@@ -76,7 +76,7 @@ function buscador({ h, justo, datos, pintar, movimiento, de, estado }) {
     }
     if (b().panel === "importe") {
       const campo = (cual, texto, valor) => h`<label>${texto}<input data-campo="q.${cual}" value="${valor}" inputmode="decimal" placeholder="0" autocomplete="off">€</label>`;
-      return h`<section class="hoja"><div class="escoge">${IMPORTES.map(([d, a, t]) => boton(`importe:${d}-${a}`, t, desde === d && hasta === a))}</div><div class="entre">${campo("desde", "Desde", desde)}${campo("hasta", "Hasta", hasta)}</div></section>`;
+      return h`<section class="hoja"><div class="escoge">${IMPORTES.map(([d, a, t]) => boton(`importe:${d}-${a}`, h`<span data-fijo>${t}</span>`, desde === d && hasta === a))}</div><div class="entre">${campo("desde", "Desde", desde)}${campo("hasta", "Hasta", hasta)}</div></section>`;
     }
     if (b().panel !== "mas") return "";
     const quienes = [...new Set(todos.map((m) => m.quien).filter(Boolean))].sort();
@@ -91,7 +91,7 @@ function buscador({ h, justo, datos, pintar, movimiento, de, estado }) {
 
   // Mientras se escribe solo cambia lo de debajo: repintar el campo cerraría el teclado.
   function refrescar() {
-    const poner = (id, que) => { const e = document.getElementById(id); if (e) e.innerHTML = que.html; };
+    const poner = (id, que) => { const e = document.getElementById(id); if (e) e.innerHTML = cubrir(que.html); };
     poner("q-filtros", filtros());
     poner("q-hallados", hallados());
     const x = document.getElementById("q-borrar");

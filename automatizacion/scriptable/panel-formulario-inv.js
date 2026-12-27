@@ -1,7 +1,7 @@
 // panel-formulario-inv.js — las pantallas del panel para apuntar y corregir inversiones. inversiones() viaja como texto dentro del HTML, junto a pagina().
 const ESTILO = `
-.form .ajuste .largo{width:62%;font-weight:500}.form .ajuste input:is([type=date],[type=month]){width:auto;-webkit-appearance:none;appearance:none;padding:0 12px;border-radius:12px;background:var(--pista);font-weight:500;text-align:center}.form .isin{text-transform:uppercase;letter-spacing:.04em}
-.elige{display:flex;align-items:center;justify-content:center;min-height:50px;border-radius:14px;background:var(--accion);color:#fff;font-weight:600}
+.form .ajuste .largo{width:62%;font-weight:500}.form .ajuste input:is([type=date],[type=month]){width:auto;-webkit-appearance:none;appearance:none;padding:0 12px;border-radius:calc(var(--radio2) - 2px);background:var(--pista);font-weight:500;text-align:center}.form .isin{text-transform:uppercase;letter-spacing:.04em}
+.elige{display:flex;align-items:center;justify-content:center;min-height:50px;border-radius:var(--radio2);background:var(--accion);color:var(--sobre);font-weight:600}
 `;
 
 // Se ejecuta dentro de la página: solo puede usar lo que recibe y parseNumero, formatoNumero (gastos-lib).
@@ -139,7 +139,7 @@ function inversiones({ h, justo, datos, deQuien, pintar, dia, cola }) {
     return h`<div class="form"><header><button data-ir="i.cerrar:">Cancelar</button><h1>${TITULO[f.que]}</h1>${aplica && !soloBorrar ? h`<a class="guardar" id="i-guardar" href="#" data-pide="i.guardar">${listo}</a>` : h`<span style="width:74px"></span>`}</header>
       <main>${f.error ? h`<div class="aviso fallo" role="alert">${f.error}</div>` : ""}
       ${suelto ? h`<div class="partes">${[["aportar", "Aportar"], ["vender", "Vender"], ["nueva", "Nueva"]].map(([v, t]) => h`<a data-ir="i.que:${v}" role="button" class="${v === f.que ? "si" : ""}">${t}</a>`)}</div>` : f.que === "corregir" || f.que === "editar" ? h`<p class="q" style="margin:0 14px 10px">${f.nombre}</p>` : ""}
-      ${deQuienSon()}${cuerpo()}${f.fallida ? h`<a class="quitar" href="#" data-pide="i.descartar" style="background:none;color:var(--mal)">No apuntarlo</a>` : ""}</main>
+      ${deQuienSon()}${cuerpo()}${f.fallida ? h`<a class="quitar" href="#" data-pide="i.descartar" style="background:none;color:var(--quitar)">No apuntarlo</a>` : ""}</main>
       ${aplica && !soloBorrar ? h`<div class="pie"><a id="i-guardar2" href="#" data-pide="i.guardar">${listo}</a></div>` : ""}</div>`;
   }
 

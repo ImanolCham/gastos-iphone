@@ -376,6 +376,7 @@ async function actualizarResumen(l) {
   // Lo que ya se había enviado y no cuenta: lo de este mes que no está en él y lo que seguía sin categoría y ya no tiene fila.
   const [cuentan, estan] = [new Set(incluidos), new Set(tabla.map((f) => String(f.id)))];
   resumen.quitados = Object.keys(enviados).filter((id) => (id.startsWith(lib.prefijoMes(ahora)) ? !cuentan.has(id) : enviados[id] === "provisional" && !estan.has(id)));
+  resumen.ajenos = resumen.quitados.filter((id) => estan.has(id));
   io.guardarResumen(resumen);
   return Object.assign(resumen, { tabla, enviados }); // para el panel; no se guarda
 }
@@ -436,12 +437,24 @@ async function actualizarHistorico(modo, todo, compartido = null) {
   if (!compartido) pedirHistorico(l, modo, todo, ahora, false).catch(() => {});
   const [anterior, nombres] = await Promise.all([historicoGuardado(l, modo), l.nombresHojas()]);
   const anios = aniosDe(nombres, modo, ahora, !!compartido);
+  // Un año cerrado vale unos días, pero en Movimientos puede entrar después algo suyo (un pago que esperaba) o quitarse: en el panel, que
+  // enseña la lista junto al total, su pestaña se vuelve a leer entonces.
+  const tabla = compartido ? await l.tabla().catch(() => null) : null;
   const hojas = {};
-  await Promise.all(Object.entries(anios).flatMap(([anio, suyas]) => suyas.map(async (h) => {
-    const x = anterior[h];
-    hojas[h] = sigueValiendo(x, anio, ahora) && !todo ? x
-      : Object.assign({ leido: ahora.toISOString() }, lib.serieDeHoja((await leerHojaDeAnio(l, h, anio, ahora)).slice(0, FILAS_ANIO), anio));
-  })));
+  await Promise.all(Object.entries(anios).flatMap(([anio, suyas]) => {
+    const huella = tabla ? lib.huellaDelAnio(tabla, anio) : undefined;
+    return suyas.map(async (h) => {
+      const x = anterior[h];
+      if (!todo && sigueValiendo(x, anio, ahora) && (!tabla || x.huella === huella)) return void (hojas[h] = x);
+      try {
+        hojas[h] = Object.assign({ leido: ahora.toISOString(), huella }, lib.serieDeHoja((await leerHojaDeAnio(l, h, anio, ahora)).slice(0, FILAS_ANIO), anio));
+      } catch (e) {
+        // De un año cerrado sin cambios en Movimientos vale lo que había: un corte al leerlo no deja sin poner al día este año.
+        if (todo || !x || Number(anio) >= ahora.getFullYear() || (tabla && x.huella !== huella)) throw e;
+        hojas[h] = x;
+      }
+    });
+  }));
   const historico = { version: VERSION_HISTORICO, generado: ahora.toISOString(), anios, hojas: lib.enlazarLejanos(anios, hojas, ahora.getFullYear() + 1), objetivo: await objetivo };
   if (!compartido) { // un widget no lee los lejanos: que no los borre de lo que enseñará el panel
     const todos = aniosDe(nombres, modo, ahora, true);

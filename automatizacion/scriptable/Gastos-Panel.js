@@ -25,6 +25,7 @@ const botes = importModule("panel-botes");
 const patrimonio = importModule("gastos-patrimonio");
 const pedidos = importModule("panel-cola");
 const ajustes = importModule("panel-ajustes");
+const SIN_EXCEL = ["guardarEstilo", "volverEstilo", "copiarTexto", "pegarTexto"]; // no tocan el Excel: van al momento, también en pausa o sin conexión
 const cuestionario = importModule("gastos-cuestionario");
 const clasificar = importModule("gastos-clasificar");
 const { html, json } = importModule("panel-pagina");
@@ -285,7 +286,7 @@ async function main() {
   io.recordarLeido();
   const estado = leerEstado((args.queryParameters || {}).en);
   if (!ajustes.PANTALLAS.includes(estado.ajuste)) delete estado.ajuste;
-  let eleccion = ((await guardadoEn("barras")) || {}).barras;
+  let [eleccion, suEstilo] = await Promise.all([guardadoEn("barras").then((x) => (x || {}).barras), guardadoEn("estilo")]); // suEstilo: { version, estilo, antes }
   let modo = OTROS.some((o) => o.modo === estado.modo) ? estado.modo : PERFIL.modo;
   let vez = 0;
   const ultima = {}; // de cada persona, la última lectura que se ha empezado: lo que llegue de una anterior ya es viejo
@@ -484,6 +485,11 @@ async function main() {
   // ---- Ajustes
   async function ajustar({ clave, ...p }) {
     const suyo = () => ajustes.atender(p);
+    if (SIN_EXCEL.includes(p.que)) {
+      const r = await suyo();
+      if (r.estilo) suEstilo = r.estilo; // si la página se vuelve a cargar, con este
+      return mandar(`ajuste(${json({ ...r, clave })})`);
+    }
     const r = await (["libros", "comprobar"].includes(p.que) ? aSolas(suyo) : conExcel(suyo)).catch((e) => ({ error: e.message }));
     if (r.refrescar) ultimoLector = null; // puede haber cambiado un límite
     if (r.instalado) deVerdad = true; // la nueva empieza al abrirlo otra vez
@@ -522,7 +528,7 @@ async function main() {
     return false;
   };
   async function abrir(datos, deOtras) {
-    const pagina = html(datos, estado, deOtras, (await pedidos.cola().catch(() => [])).filter((p) => !p.descartado));
+    const pagina = html(datos, estado, deOtras, (await pedidos.cola().catch(() => [])).filter((p) => !p.descartado), suEstilo);
     await w.loadHTML(pagina);
     w.shouldAllowRequest = alTocar; // después de cargar: contesta que no a todo, y antes cortaba la carga («The loading operation was cancelled»)
     Timer.schedule(MS_ABRIR, false, yaSeVe);

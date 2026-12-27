@@ -471,18 +471,25 @@ async function escribirIds(rango, ids) {
   return llamar("PATCH", rutaRango(importModule("gastos-lib").hojaMovimientos(), rango), { values: ids.map((x) => [x]) });
 }
 
+const vaciar = (rango) => llamar("POST", `${rutaRango(importModule("gastos-lib").hojaMovimientos(), rango)}/clear`, { applyTo: "Contents" });
+
 // Deja en blanco la fila con ese número en la hoja, menos sus fórmulas; la aprovecha el siguiente pago.
 async function vaciarFila(n) {
-  for (const rango of [`A${n}:I${n}`, `M${n}:P${n}`, `R${n}:R${n}`]) {
-    await llamar("POST", `${rutaRango(importModule("gastos-lib").hojaMovimientos(), rango)}/clear`, { applyTo: "Contents" });
-  }
+  for (const rango of [`A${n}:I${n}`, `M${n}:P${n}`, `R${n}:R${n}`]) await vaciar(rango);
 }
 
-// antes: la fila de leerFila. Graph no vacía una celda al recibir "", así que si alguna tiene que quedarse en blanco (p. ej. la
-// nota «Provisional») se vacía antes la fila; entera, para que si se corta a mitad quede libre y el pago se envíe otra vez.
+// antes: la fila de leerFila. Graph no vacía una celda al recibir "", así que las que tienen que quedarse en blanco (p. ej. la nota
+// «Provisional») se vacían aparte. En una fila libre, antes: si se corta a mitad, sigue libre. En la de un pago nunca se quita su ID,
+// ni un momento, porque una fila que desaparece se toma por borrada a mano (planificarEnvio): primero se escribe y luego se vacía.
 async function rellenarFila(indice, fila, antes) {
-  if (fila.some((v, c) => v === "" && antes.celdas[c] !== "")) await vaciarFila(antes.numero);
-  return llamar("PATCH", `/tables/tblMov/rows/itemAt(index=${indice})/range`, { values: [fila] });
+  const sobran = fila.flatMap((v, c) => (v === "" && antes.celdas[c] !== "" ? [c] : []));
+  const escribir = () => llamar("PATCH", `/tables/tblMov/rows/itemAt(index=${indice})/range`, { values: [fila] });
+  if (!antes.id) {
+    if (sobran.length) await vaciarFila(antes.numero);
+    return escribir();
+  }
+  await escribir();
+  for (const c of sobran) await vaciar(`${String.fromCharCode(65 + c)}${antes.numero}:${String.fromCharCode(65 + c)}${antes.numero}`);
 }
 
 // Copia las fórmulas de las columnas calculadas (J:L y Q) de una fila buena a las que no las tienen.

@@ -2,7 +2,7 @@
 
 // Se ejecuta dentro de la página: solo puede usar lo que recibe y parseNumero, formatoNumero (gastos-lib).
 // fijo(x): abre el formulario de un gasto fijo (x: uno de los que hay, o null). empezada(): ya hay pestañas de inversiones.
-function ajustes({ h, justo, hay, poner, pintar, dia, fijo, empezada }) {
+function ajustes({ h, justo, hay, poner, pintar, dia, fijo, empezada, fuera }) {
   let f = null; // la pantalla abierta: { que, clave, r: lo que ha contestado el script, espera, error }
   let numero = 0;
   let arriba = 0;
@@ -48,12 +48,14 @@ function ajustes({ h, justo, hay, poner, pintar, dia, fijo, empezada }) {
     const a = hay();
     const { falta: faltan, hasta, ensayo } = a.cuestionario || {}; // las preguntas del principio (panel-formulario-cuestionario)
     const grupo = (titulo, filas) => h`<section class="hoja"><h2>${titulo}</h2>${filas}</section>`;
-    return h`${grupo("El mes", [fila("limites", "Límites de gasto", "Lo máximo al mes en cada cosa"), fila("barras", "Barras del mes", "Qué se ve en el mes y en el widget"),
+    return h`${grupo("A tu gusto", h`<button class="mov" data-ir="e.abrir:"><span>Personalizar<small>Colores, letra, iconos y pestañas</small></span><span class="ir">›</span></button>`)}
+      ${grupo("El mes", [fila("limites", "Límites de gasto", "Lo máximo al mes en cada cosa"), fila("barras", "Barras del mes", "Qué se ve en el mes y en el widget"),
         fila("fijos", "Gastos fijos", a.fijos.length ? `${a.fijos.length} ${a.fijos.length === 1 ? "se apunta solo" : "se apuntan solos"} cada mes` : "Los que se repiten, que se apunten solos"), fila("resumen", "Cómo fue el mes pasado", "Ahorro, límites y previsión")])}
       ${grupo("Inversiones", empezada() ? fila("enlace", "Enlazar con la pestaña del año", "Que el año coja el total de Cartera") : fila("empezar", "Empezar con inversiones", "Fondos, ETF, acciones y lo que tengas"))}
       ${grupo("Tu Excel", [faltan ? enlace("c.abrir", "Poner tus cifras", "Unas preguntas y tu Excel se rellena solo") : hasta ? enlace("c.abrir", "Repetir las preguntas", `Para corregir tus cifras. Hasta el ${dia(hasta)}`) : "", fila("pausa", a.pausa ? "En pausa" : "Pausar", a.pausa ? `Desde ${a.pausa}. Toca para reanudar o cambiar de Excel` : "Para cambiar tu Excel por otro"),
         a.dueno ? fila("compartir", "Compartir", "Un enlace para otra persona") : "", fila("copia", "Copia de seguridad", a.copia ? `Última, el ${dia(a.copia)}` : "Una cada semana en tu OneDrive")])}
-      ${grupo("Este programa", [fila("actualizar", "Buscar una versión nueva", `Tienes la ${a.version}`), ensayo ? enlace("c.ensayo", "Ensayar las preguntas del principio", "Las de quien empieza de cero. No toca tu Excel") : ""])}<p class="q" style="margin:0 14px">Para salir, desliza hacia arriba. Para volver a Scriptable, toca la X dos veces seguidas.</p>`;
+      ${grupo("Este programa", [fila("actualizar", "Buscar una versión nueva", `Tienes la ${a.version}`), ensayo ? enlace("c.ensayo", "Ensayar las preguntas del principio", "Las de quien empieza de cero. No toca tu Excel") : ""])}
+      ${fuera().length ? grupo("Fuera de la barra", fuera().map(([c, t]) => h`<button class="mov" data-ir="pestana:${c}"><span>${t}</span><span class="ir">›</span></button>`)) : ""}<p class="q" style="margin:0 14px">Para salir, desliza hacia arriba. Para volver a Scriptable, toca la X dos veces seguidas.</p>`;
   }
 
   // ---- Pantallas

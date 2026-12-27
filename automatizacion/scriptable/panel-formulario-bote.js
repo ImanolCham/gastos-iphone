@@ -2,7 +2,7 @@
 // texto dentro del HTML, junto a pagina(). Un bote «propio» es de los que crea el iPhone (gastos-botes.js); los demás, de la hoja BOTES.
 
 // Se ejecuta dentro de la página: solo puede usar lo que recibe y parseNumero, formatoNumero (gastos-lib).
-function botes({ h, justo, datos, deQuien, pintar, dia, de, cola, viaje }) {
+function botes({ h, justo, enLista, datos, deQuien, pintar, dia, de, cola, viaje }) {
   const VISTOS = 6; // apuntes de cada bote sin tocar «Ver todos»
   let f = null; // lo escrito
   let numero = 0;
@@ -78,17 +78,18 @@ function botes({ h, justo, datos, deQuien, pintar, dia, de, cola, viaje }) {
   }
 
   // Cuánto falta y cuándo se llega: «Faltan 2.670 €: unos 223 € al mes hasta diciembre de 2027».
-  function laMeta(tiene, cadaMes, meta, para) {
+  function laMeta(tiene, cadaMes, meta, para, cifra = justo) {
     if (!meta) return "";
     const falta = meta - tiene;
     if (falta < 0.005) return "Meta conseguida";
     const mes = hoy().slice(0, 7);
     const quedan = para ? mesesEntre(mes, para) : 0;
-    const llega = cadaMes > 0 ? mesMas(mes, Math.ceil(falta / cadaMes - 1e-9)) : null;
+    const tarda = cadaMes > 0 ? Math.ceil(falta / cadaMes - 1e-9) : 0;
+    const llega = tarda > 0 && tarda <= 1200 ? mesMas(mes, tarda) : null; // más de cien años no es una fecha
     const enMes = (m) => de(m).replace(" ", " de ");
-    if (llega && (!para || llega <= para)) return `Faltan ${justo(falta)}. A este paso llegas en ${enMes(llega)}`;
-    if (quedan > 0) return `Faltan ${justo(falta)}: unos ${justo(Math.ceil(falta / quedan))} al mes hasta ${enMes(para)}`;
-    return `Faltan ${justo(falta)}${llega ? `. A este paso llegas en ${enMes(llega)}` : ""}`;
+    if (llega && (!para || llega <= para)) return `Faltan ${cifra(falta)}. A este paso llegas en ${enMes(llega)}`;
+    if (quedan > 0) return `Faltan ${cifra(falta)}: unos ${cifra(Math.ceil(falta / quedan))} al mes hasta ${enMes(para)}`;
+    return `Faltan ${cifra(falta)}${llega ? `. A este paso llegas en ${enMes(llega)}` : ""}`;
   }
 
   const fichaBote = () => h`<section class="hoja"><h2>Si quieres</h2>${numeroEn("cadaMes", "Aportar cada mes (€)")}${numeroEn("meta", "Meta (€)")}
@@ -170,7 +171,7 @@ function botes({ h, justo, datos, deQuien, pintar, dia, de, cola, viaje }) {
     return h`<div class="form"><header><button data-ir="b.cerrar:">Cancelar</button><h1>${deTres ? "Botes" : TITULOS[f.que]}</h1>${guarda ? h`<a class="guardar" href="#" data-pide="b.guardar">${boton.split(" ")[0]}</a>` : h`<span style="width:76px"></span>`}</header>
       <main>${f.error ? h`<div class="aviso fallo" role="alert">${f.error}</div>` : ""}
       ${deTres && pestanas.length > 1 ? h`<div class="partes">${pestanas.map(([v, t]) => h`<a data-ir="b.que:${v}" role="button" class="${v === f.que ? "si" : ""}">${t}</a>`)}</div>` : ""}${cuerpo()}
-      ${f.fallida ? h`<a class="quitar" href="#" data-pide="b.descartar" style="background:none;color:var(--mal)">${guarda && f.que !== "editar" ? "No hacerlo" : "Quitar este aviso"}</a>` : ""}</main>${guarda ? h`<div class="pie"><a href="#" data-pide="b.guardar">${boton}</a></div>` : ""}</div>`;
+      ${f.fallida ? h`<a class="quitar" href="#" data-pide="b.descartar" style="background:none;color:var(--quitar)">${guarda && f.que !== "editar" ? "No hacerlo" : "Quitar este aviso"}</a>` : ""}</main>${guarda ? h`<div class="pie"><a href="#" data-pide="b.guardar">${boton}</a></div>` : ""}</div>`;
   }
 
   // Cómo se dice cada apunte, y cuánto sube o baja el bote. Los de la hoja BOTES van siempre en positivo.
@@ -183,11 +184,11 @@ function botes({ h, justo, datos, deQuien, pintar, dia, de, cola, viaje }) {
     const pares = [["gastar", "Gastar"], ...(b.aparta ? [["apartar", "Aportar"]] : []), ...(b.propio && otros(b).length && saldo(b) > 0 ? [["pasar", "Pasar a otro"]] : []), ["ajustar", "Corregir total"], ...(b.propio ? [["cambiar", b.hoja ? "Cambiar" : "Cambiar o borrar"]] : [])];
     const suyos = (b.apuntes || []).slice(0, enteros[b.nombre] ? undefined : VISTOS);
     const lleva = b.meta > 0 ? Math.max(0, Math.min(1, saldo(b) / b.meta)) : null;
-    return h`${lleva === null ? "" : h`<div style="margin-top:12px"><div class="fila"><span>Meta: <b>${justo(b.meta)}</b></span><span class="pct">${Math.floor(lleva * 100)} %</span></div><div class="pista"><i style="width:${(lleva * 100).toFixed(1)}%;background:var(--${lleva < 1 ? "azul" : "verde"})"></i></div><small style="margin-top:6px">${laMeta(saldo(b), b.cadaMes, b.meta, b.para)}</small></div>`}
+    return h`${lleva === null ? "" : h`<div style="margin-top:12px"><div class="fila"><span>Meta: <b>${enLista(b.meta)}</b></span><span class="pct">${Math.floor(lleva * 100)} %</span></div><div class="pista"><i style="width:${(lleva * 100).toFixed(1)}%;background:var(--${lleva < 1 ? "tope" : "verde"})"></i></div><small style="margin-top:6px">${laMeta(saldo(b), b.cadaMes, b.meta, b.para, enLista)}</small></div>`}
       ${todo().soloVer ? "" : botones(b, pares, suyos)}`;
   }
-  const botones = (b, pares, suyos) => h`${b.propio && b.cadaMes > 0 ? h`<small style="margin-top:8px">${justo(b.cadaMes)} cada mes, automáticamente</small>` : ""}<div class="opc" style="margin-top:12px">${pares.map(([v, t]) => h`<button data-ir="b.${v}:${b.nombre}">${t}</button>`)}</div>
-      ${suyos.length ? h`<div style="margin-top:8px">${suyos.map((x) => h`<button class="mov" data-ir="b.apunte:${b.nombre}|${x.clave}"><span>${x.concepto || como(x)}<small>${dia(x.dia)}${x.concepto ? ` · ${como(x).toLowerCase()}` : ""}</small></span><b class="${sube(x) > 0 ? "bien" : ""}">${sube(x) > 0 ? "+" : "−"}${justo(Math.abs(x.importe))}</b><span class="ir">›</span></button>`)}</div>` : ""}
+  const botones = (b, pares, suyos) => h`${b.propio && b.cadaMes > 0 ? h`<small style="margin-top:8px">${enLista(b.cadaMes)} cada mes, automáticamente</small>` : ""}<div class="opc" style="margin-top:12px">${pares.map(([v, t]) => h`<button data-ir="b.${v}:${b.nombre}">${t}</button>`)}</div>
+      ${suyos.length ? h`<div style="margin-top:8px">${suyos.map((x) => h`<button class="mov" data-ir="b.apunte:${b.nombre}|${x.clave}"><span>${x.concepto || como(x)}<small>${dia(x.dia)}${x.concepto ? ` · ${como(x).toLowerCase()}` : ""}</small></span><b class="${sube(x) > 0 ? "bien" : ""}">${sube(x) > 0 ? "+" : "−"}${enLista(Math.abs(x.importe))}</b><span class="ir">›</span></button>`)}</div>` : ""}
       ${suyos.length < (b.apuntes || []).length ? h`<button class="boton" data-ir="b.todos:${b.nombre}">Ver los ${b.apuntes.length} apuntes ›</button>` : ""}`;
   // Lo que se dice debajo de todos.
   const loQueFalta = () => { const x = todo().falta; return !x ? "" : x.anio ? h`<p class="q" style="margin:0 14px 12px">Preparando ${x.anio} en tu Excel para contar los botes. Puedes seguir usando el panel; si sales, continúa la próxima vez.</p>`

@@ -405,9 +405,11 @@ function repartirEnMeses(pago, meses, aleatorio = Math.random) {
   return importes.map((importe, i) => {
     const ultimoDia = new Date(f.getFullYear(), f.getMonth() + i + 1, 0).getDate();
     const fecha = i ? new Date(f.getFullYear(), f.getMonth() + i, Math.min(f.getDate(), ultimoDia), f.getHours(), f.getMinutes(), f.getSeconds()) : f;
-    return Object.assign({}, pago, { id: i ? generarId(fecha, aleatorio()) : pago.id, fecha: fecha.toISOString(), importe,
+    const parte = Object.assign({}, pago, { id: i ? generarId(fecha, aleatorio()) : pago.id, fecha: fecha.toISOString(), importe,
       mi_parte_fija: fijas ? fijas[i] : null,
       nota: [`Parte ${i + 1} de ${meses} (${formatoImporte(pago.importe, pago.moneda)})`, pago.nota].filter(Boolean).join("; ") });
+    if (i) delete parte.enExcel; // las demás son filas nuevas
+    return parte;
   });
 }
 
@@ -503,10 +505,12 @@ function avisoParada(motivo, isoGenerado, ahora) {
   return motivo.script || motivo.siempre || viejas ? motivo : null;
 }
 
+// El semáforo de una barra según lo que lleva de su límite. La página lo pinta con sus colores; los widgets, con los de colorBarra.
+function nivelBarra(ratio) {
+  return ratio < 0.8 ? "holgado" : ratio <= 1 ? "justo" : "pasado";
+}
 function colorBarra(ratio) {
-  if (ratio < 0.8) return "#2E8B57";
-  if (ratio <= 1) return "#D08A1E";
-  return "#C0392B";
+  return { holgado: "#2E8B57", justo: "#D08A1E", pasado: "#C0392B" }[nivelBarra(ratio)];
 }
 
 // Barras del widget: clave del resumen, etiqueta, categorías de tblMov que suman, filas del Excel (FILAS_RESUMEN) y límite por defecto.
@@ -530,9 +534,11 @@ function viajeDeMoneda(moneda, viajes) {
 
 // Los pagos que faltan en lo último que se leyó del Excel: los que esperan en el iPhone y los que se enviaron después (yaEnviado), que si no
 // desaparecerían hasta volver a leerlo. resumen.quitados: los que entonces ya se habían enviado y no contaban, porque se borraron a propósito.
+// resumen.ajenos: de esos, los que seguían en él como de la otra persona; si después se han cambiado, vuelven a contar.
 function sinLeer(pagos, enviados, resumen, ahora) {
-  const { quitados } = resumen || {}; // lo guardado por una versión anterior no lo dice
-  const despues = (p) => !!quitados && !quitados.includes(p.id) && p.id.startsWith(prefijoMes(ahora)) && mesDe(new Date(p.fecha)) === mesDe(ahora);
+  const { quitados, ajenos, generado } = resumen || {}; // lo guardado por una versión anterior no lo dice
+  const devuelto = (p) => (ajenos || []).includes(p.id) && p.correccion > generado;
+  const despues = (p) => !!quitados && (!quitados.includes(p.id) || devuelto(p)) && p.id.startsWith(prefijoMes(ahora)) && mesDe(new Date(p.fecha)) === mesDe(ahora);
   return pagos.map((p) => (!estaEnviado(p, (enviados || {})[p.id]) ? p : despues(p) ? Object.assign({}, p, { yaEnviado: true }) : null)).filter(Boolean);
 }
 
@@ -800,9 +806,16 @@ function planificarEnvio(pagos, tabla, enviados, ahora, minutosHuerfano = 10, se
     if (porId.has(p.id)) {
       const i = porId.get(p.id);
       const fila = tabla[i];
-      const filaProvisional = fila.categoria === SIN_CATEGORIA && String(fila.nota || "").includes(NOTA_PROVISIONAL);
+      // Con la nota de provisional y ya con la categoría que se contestó: se cortó la conexión al reescribirla, y se termina (rellenarFila).
+      const filaProvisional = String(fila.nota || "").includes(NOTA_PROVISIONAL) &&
+        (fila.categoria === SIN_CATEGORIA || (estado === "provisional" && fila.categoria === p.categoria));
       const tipo = !p.provisional && (filaProvisional || corregir) ? "actualizar" : "marcar";
       acciones.push({ tipo, pago: p, indice: i, duplicado: false });
+      continue;
+    }
+    // Estuvo en el Excel y ya no está: alguien lo ha quitado de allí a propósito, y corregirlo no lo vuelve a apuntar. Sin tabla no se sabe.
+    if (tabla.length && (estado !== undefined || p.enExcel)) {
+      acciones.push({ tipo: "marcar", pago: p, indice: null, duplicado: false });
       continue;
     }
     const duplicado = vistas.some((f) => esDuplicado(p, f, segundosDup, titular(p, quien), principal));
@@ -844,6 +857,9 @@ function idsPorArreglar(tabla) {
 // En las demás tablas (botes, inversiones y patrimonio), lo mismo pero sin escribir nada: al leerlas, a la fila que no tiene ID o repite el de otra se
 // le da uno, que sale de lo que dice (dice) y es siempre el mismo mientras nadie la cambie. sinId: falta escribírselo, antes de tocar nada (gastos-cartera).
 const huella = (t) => ([...t].reduce((h, c) => (Math.imul(h, 31) + c.codePointAt(0)) | 0, 7) >>> 0).toString(36);
+// Lo que Movimientos tiene de un año: si cambia, lo que se guardó de su pestaña ya no vale (actualizarHistorico).
+const huellaDelAnio = (tabla, anio) => huella(JSON.stringify(tabla.filter((f) => typeof f.fecha === "number" && mesDeSerial(f.fecha).startsWith(anio))
+  .map((f) => [f.fecha, f.categoria, f.miParte, f.parteOtra, f.quien])));
 function conIdPropio(filas, dice) {
   const usados = new Set(filas.map((x) => x.id));
   const vistos = new Set([""]);
@@ -1389,7 +1405,7 @@ function pagoDesdeFila(f, guardado) {
     version: VERSION, id: String(f.id), fecha: fechaDeSerial(f.fecha).toISOString(), comercio: String(f.comercio), moneda,
     importe: moneda === "EUR" ? enEuros ?? original : original, categoria: f.categoria || SIN_CATEGORIA, reparto: f.reparto || "Todo mío",
     personas: numero(f.personas) || 1, otra_incluida: f.incluida === "Sí", mi_parte_fija: fija === null ? null : fija * (cambio || 1),
-    origen: f.origen || "Manual",
+    origen: f.origen || "Manual", enExcel: true, // si la fila desaparece, es que se ha borrado (planificarEnvio)
   });
   for (const campo of ["provisional", "automatico", "correccion", "eliminado", "etiqueta_viaje", "cambio_fijo", "nota"]) delete pago[campo];
   if (viaje) pago.etiqueta_viaje = viaje;
@@ -1414,7 +1430,7 @@ function listaRevision(pagos, tabla, enviados, ahora, quien = "", principal = qu
     const de = f.quien || principal;
     // De la otra persona, solo lo que se le apuntó desde este iPhone y sigue siendo todo suyo.
     const suyo = de !== quien && !!p && titular(p, quien) === de && f.reparto === "Todo mío";
-    if (p && cambiado(p) && (de === quien || suyo)) lista.push(p);
+    if (p && cambiado(p) && (de === quien || suyo)) lista.push(Object.assign({}, p, { enExcel: true }));
     else if (de === quien) lista.push(pagoDesdeFila(f, p));
     else if (suyo) lista.push(Object.assign(pagoDesdeFila(f, p), { reparto: p.reparto }));
   }
@@ -1624,10 +1640,10 @@ module.exports = { FILAS_RESUMEN,
   redondear, parseNumero, parseImporte, normalizarComercio, claveRegla, buscarSugerencia, recordarCategoria,
   MONEDAS, titular, repartoVale, esCasa, eliminar, necesitaReparto, esTarjetaTransporte, categoriaAutomatica, faltaImporte, opcionesMenu, opcionesBarra, masUsadas, sitiosDeSiempre, repartoPorDefecto, repartoDesdeOpcion, calcularPartes, conImporte,
   generarId, mesDe, prefijoMes, construirPago, MAXIMO_MESES, sePuedeRepartir, repartirEnMeses, fusionarPagos, formatoNumero, formatoImporte,
-  textoConfirmacion, nombreMes, horaDatos, motivoParada, avisoParada, filasQueFaltan, colorBarra, sinLeer, totalesWidget,
+  textoConfirmacion, nombreMes, horaDatos, motivoParada, avisoParada, filasQueFaltan, nivelBarra, colorBarra, sinLeer, totalesWidget,
   COLUMNAS, CALCULADAS, NOTA_PROVISIONAL, NOTA_DUPLICADO, NOTA_CAMBIO, NOTA_REVISAR_CAMBIO, NOTA_REVISAR_IMPORTE, NOTA_RECHAZADO,
   serialExcel, mesDeSerial, fechaLocalIso, urlBce, parseCsvBce, filaTabla, esFinal, estadoEnviado, hayQueEnviar,
-  planificarEnvio, filaVacia, idsPorArreglar, normalizarEtiqueta, buscarFila, columnaMes, resumenDesdeValores,
+  planificarEnvio, filaVacia, idsPorArreglar, huellaDelAnio, normalizarEtiqueta, buscarFila, columnaMes, resumenDesdeValores,
   pendientesDeClasificar, listaRevision, pagoDesdeFila, faltaCategoria, etiquetaRevision,
   letraColumna,
   enlacePanel, enlaceAviso, BARRAS, CATEGORIAS_APARTE, filasDeBarra, gastadoPorBarra, esFilaAparte, parteDe, compararMeses, ritmoMes, objetivoAhorro, mesesCerrados, proponerLimites, esCifraFija, vencimientos, pagoFijo, filaQueYaCuenta, leerEntrada, entradaVacia, gastoHablado,

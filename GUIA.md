@@ -132,7 +132,7 @@ Es una pantalla dentro de Scriptable con lo mismo que los widgets y más detalle
 - **Patrimonio:** lo que tienes (un piso, un coche…) y lo que debes, con el nombre y el valor que tú pongas. El total suma también tu dinero líquido y tus inversiones, que salen solos, y tiene su propia gráfica. Si sois dos, cada persona tiene el suyo y «Juntos» los suma. Lo que añades ahí no cambia tu dinero total ni tus gastos. Cambia el valor cuando quieras; lo de antes se queda en la gráfica.
 - **Botes:** para ir guardando para algo. Si sois dos, cada persona tiene los suyos y en «Juntos» se ven todos; los primeros de cada una los crea quien instaló el Excel, eligiendo arriba de quién son. Crea los que quieras, con una meta y una cantidad que se aporta automáticamente cada mes si te hace falta. Lo que aportas cuenta como gasto de ese mes; lo que gastas del bote, no, porque ya contó. Puedes pasar dinero de uno a otro, corregir o borrar cualquier apunte (tócalo) y, en **Cambiar o borrar**, cerrar un bote guardando sus apuntes o borrarlo del todo. Al crear el primero, el iPhone guarda una copia de tu Excel y le añade las pestañas «Mis botes» y «Apuntes de botes». También te pregunta en qué fila de la hoja del año contar lo que aportes: en una nueva, justo encima de «TOTAL GASTO», o en una de las que tienes a cero. La que elijas se llamará «GASTO OTROS BOTES» y el total la suma. Si eliges «En ninguna», lo que aportes no cuenta como gasto. No cambies el nombre de esas pestañas ni de esa fila. Si lo que hay no es lo que debería, toca **Corregir total** y pon la cifra buena: no cuenta como gasto. Si tu Excel ya tenía una hoja BOTES, **Juntar estos botes con los nuevos** hace que funcionen igual que los demás desde el mes siguiente, sin cambiar el gasto.
 - **Inversiones:** solo sale si tu Excel las lleva. Si sois dos, cada persona tiene las suyas: elige arriba de quién son; en «Juntos» se suman, solo para mirar. El **＋** apunta lo que metes, lo que vendes o una inversión nueva; toca una para ver sus apuntes, corregirlos o borrarlos.
-- **Ajustes:** límites, barras, gastos fijos, cómo fue el mes pasado, pausar o cambiar el Excel, compartirlo, copia de seguridad y actualizar.
+- **Ajustes:** cómo se ve la app (ver «A tu gusto»), límites, barras, gastos fijos, cómo fue el mes pasado, pausar o cambiar el Excel, compartirlo, copia de seguridad y actualizar.
 - **Para salir:** desliza hacia arriba, como en cualquier app. Si tocas la X sin querer, el panel se vuelve a abrir donde estaba; para volver a Scriptable, tócala dos veces seguidas.
 - **＋:** apunta un gasto o un ingreso sin salir del panel: importe, qué es, categoría y cómo se reparte. Debajo tienes devoluciones, otra moneda y repartir en varios meses. Los sitios donde más apuntas salen arriba: tócalos y se rellena todo, menos el importe si cambia cada vez. Al apuntarlo vuelves al panel y se envía al Excel mientras sigues; no hace falta esperar. Sin internet, se guarda y se envía más tarde.
 - **El aviso «sin categoría»:** abre los que faltan por clasificar.
@@ -146,6 +146,23 @@ Sale al momento con lo último guardado y se pone al día solo. El calendario so
 1. En **Atajos**, toca **+** y añade la acción **Abrir URL**.
 2. Pega esta dirección: `scriptable:///run?scriptName=Gastos-Panel`
 3. Ponle de nombre «Gastos» y elige **Añadir a pantalla de inicio**.
+
+### A tu gusto
+
+En el panel, **Ajustes** → **Personalizar**. Cambia el tema y los colores, la letra y su tamaño, qué pestañas salen abajo y en qué orden, qué sale en cada una, si se ven los céntimos o se esconden los importes, y el icono de cada categoría. Los widgets no cambian.
+
+Lo ves al momento. Para quedártelo, toca **Guardar**; si no, **Dejarlo**. **Volver a como estaba** deshace el último guardado.
+
+**Pedírselo a tu IA** (Claude, ChatGPT o la que uses):
+
+1. En **Personalizar**, toca **Pedírselo a tu IA** y, si quieres, escribe cómo la quieres.
+2. Toca **Copiar para tu IA**. Lleva los nombres de tus categorías y tus botes; no lleva cifras, sitios ni gastos.
+3. Abre tu IA, pega el texto y envíalo.
+4. Copia su respuesta entera.
+5. Vuelve a esa pantalla y toca **Pegar su respuesta**. El iPhone puede pedirte permiso para pegar: acéptalo.
+6. Mira lo que cambia, toca **Ver cómo queda** y, si te gusta, **Guardar**.
+
+Para que otra persona la tenga como tú, toca **Pasar tu estilo a otra persona** y mándaselo; ella usa **Pegar un estilo**.
 
 ### Tu primer bote
 

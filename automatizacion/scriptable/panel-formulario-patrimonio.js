@@ -2,7 +2,7 @@
 // dentro del HTML, junto a pagina(). Los datos, de gastos-patrimonio.js.
 
 // Se ejecuta dentro de la página: solo puede usar lo que recibe y parseNumero, formatoNumero (gastos-lib).
-function patrimonio({ h, justo, euros, datos, personas, pintar, dia, de, cola, estado, lineas }) {
+function patrimonio({ h, justo, euros, datos, personas, pintar, dia, de, cola, estado, lineas, est }) {
   const VISTOS = 6;
   let f = null; // lo escrito
   let numero = 0;
@@ -46,19 +46,30 @@ function patrimonio({ h, justo, euros, datos, personas, pintar, dia, de, cola, e
     return lineas("patrimonio", { series: [{ color: "azul", valores: p.map((q) => q.total) }], abajo: x.porMeses && anios.length ? anios.filter((_, k) => !(k % Math.ceil(anios.length / 6))) : extremos, lee });
   }
   const lista = () => h`${personas()}${lasCosas()}`;
+  const todas = () => todo().partes.concat(todo().cosas);
+  // Los recuadros de la pestaña: cuáles y en qué orden, lo elige quien mira (panel-estilo).
+  const piezas = {
+    total: () => {
+      const v = todo();
+      const cosas = todas();
+      const elegida = cosas.length > 1 && cosas.find((c) => c.id === estado.cosa);
+      const x = elegida || v;
+      const debo = cosas.filter((c) => c.valor < 0).reduce((n, c) => n - c.valor, 0);
+      return h`<section class="hoja">${cosas.length > 1 ? h`<div class="chips">${[["", "Todo"], ...cosas.map((c) => [c.id, nombre(c)])].map(([id, t]) => h`<button data-ir="p.ver:${id}" class="${id === (elegida ? elegida.id : "") ? "si" : ""}">${t}</button>`)}</div>` : ""}
+        <div class="gr">${euros(elegida ? elegida.valor : v.total)}</div><small style="margin-bottom:10px">${elegida ? (elegida.valores ? `valor del ${conAnio(elegida.valores[0].dia)}` : DE_DONDE[elegida.id]) : debo ? `${euros(v.total + debo)} menos ${euros(debo)} de deudas` : datos().modo === "juntos" ? "todo lo que tenéis" : datos().otros.length && datos().modo !== datos().otros[0].modo ? `todo lo que tiene ${quien(datos().modo)}` : "todo lo que tienes"}</small>${dibujo(x)}</section>`;
+    },
+    lista: () => {
+      const cosas = todas();
+      const mayor = Math.max(...cosas.map((c) => Math.abs(c.valor)), 1);
+      return h`<section class="hoja"><h2>Una a una</h2>${cosas.slice().sort((a, b) => b.valor - a.valor).map((c) => h`<button class="barra" data-ir="${c.valores ? `p.cambiar:${c.id}` : `pestana:${c.id === "inversiones" && datos().inversiones ? "inversiones" : "anio"}`}"><span class="fila"><span>${nombre(c)}${c.valor < 0 && c.valores ? h` <span class="q">lo debes</span>` : ""}</span><b class="${c.valor < 0 ? "mal" : ""}">${euros(c.valor)}</b></span><span class="pista" style="display:block"><i style="width:${((Math.abs(c.valor) / mayor) * 100).toFixed(1)}%;background:var(--${c.valor < 0 ? "rojo" : c.valores ? "tope" : "verde"})"></i></span></button>`)}</section>`;
+    },
+  };
   function lasCosas() {
     const v = todo();
     const invita = v.cosas.length ? "" : h`<section class="hoja vacio">Añade lo demás que tienes, con el nombre y el valor que quieras: un piso, un coche…${v.crear ? h`<button class="elige" style="width:100%;margin-top:16px" data-ir="p.nuevo:">Añadir lo primero</button>` : gente().length ? ` Lo primero lo tiene que añadir ${quien("persona1")} desde su iPhone.` : ""}</section>`;
-    const cosas = v.partes.concat(v.cosas);
-    if (!cosas.length) return invita;
-    const elegida = cosas.length > 1 && cosas.find((c) => c.id === estado.cosa);
-    const x = elegida || v;
-    const mayor = Math.max(...cosas.map((c) => Math.abs(c.valor)), 1);
-    const debo = cosas.filter((c) => c.valor < 0).reduce((n, c) => n - c.valor, 0);
-    return h`<section class="hoja">${cosas.length > 1 ? h`<div class="chips">${[["", "Todo"], ...cosas.map((c) => [c.id, nombre(c)])].map(([id, t]) => h`<button data-ir="p.ver:${id}" class="${id === (elegida ? elegida.id : "") ? "si" : ""}">${t}</button>`)}</div>` : ""}
-        <div class="gr">${euros(elegida ? elegida.valor : v.total)}</div><small style="margin-bottom:10px">${elegida ? (elegida.valores ? `valor del ${conAnio(elegida.valores[0].dia)}` : DE_DONDE[elegida.id]) : debo ? `${euros(v.total + debo)} menos ${euros(debo)} de deudas` : datos().modo === "juntos" ? "todo lo que tenéis" : datos().otros.length && datos().modo !== datos().otros[0].modo ? `todo lo que tiene ${quien(datos().modo)}` : "todo lo que tienes"}</small>${dibujo(x)}</section>
-      <section class="hoja"><h2>Una a una</h2>${cosas.slice().sort((a, b) => b.valor - a.valor).map((c) => h`<button class="barra" data-ir="${c.valores ? `p.cambiar:${c.id}` : `pestana:${c.id === "inversiones" && datos().inversiones ? "inversiones" : "anio"}`}"><span class="fila"><span>${nombre(c)}${c.valor < 0 && c.valores ? h` <span class="q">lo debes</span>` : ""}</span><b class="${c.valor < 0 ? "mal" : ""}">${euros(c.valor)}</b></span><span class="pista" style="display:block"><i style="width:${((Math.abs(c.valor) / mayor) * 100).toFixed(1)}%;background:var(--${c.valor < 0 ? "rojo" : c.valores ? "azul" : "verde"})"></i></span></button>`)}</section>
-      ${invita}<p class="q" style="margin:0 14px">${v.partes.length ? "En verde, lo que sale solo del Excel. " : "Aún no cuento el dinero: no lo he leído en el Excel. "}${v.cosas.length ? "Lo que añades tú no cambia tu dinero total ni tus gastos: toca algo para cambiar cuánto vale." : ""}</p>`;
+    if (!todas().length) return invita;
+    return h`${est().recuadros.patrimonio.map((r) => piezas[r]())}
+      ${invita}<p class="q" style="margin:0 14px">${v.partes.length ? `En ${est().ingresos || est().pareja !== "rojo-verde" ? "el color de los ingresos" : "verde"}, lo que sale solo del Excel. ` : "Aún no cuento el dinero: no lo he leído en el Excel. "}${v.cosas.length ? "Lo que añades tú no cambia tu dinero total ni tus gastos: toca algo para cambiar cuánto vale." : ""}</p>`;
   }
 
   // ---- Las pantallas
@@ -85,7 +96,7 @@ function patrimonio({ h, justo, euros, datos, personas, pintar, dia, de, cola, e
     const boton = f.que === "nuevo" ? "Añadir" : "Guardar";
     return h`<div class="form"><header><button data-ir="p.cerrar:">Cancelar</button><h1>${{ nuevo: "Patrimonio", valor: "Cambiar" }[f.que] || "Borrar"}</h1>${guarda ? h`<a class="guardar" href="#" data-pide="p.guardar">${boton}</a>` : h`<span style="width:76px"></span>`}</header>
       <main>${f.error ? h`<div class="aviso fallo" role="alert">${f.error}</div>` : ""}${cuerpo()}
-      ${f.fallida ? h`<a class="quitar" href="#" data-pide="p.descartar" style="background:none;color:var(--mal)">${f.que === "nuevo" ? "No añadirlo" : "Quitar este aviso"}</a>` : ""}</main>${guarda ? h`<div class="pie"><a href="#" data-pide="p.guardar">${boton}</a></div>` : ""}</div>`;
+      ${f.fallida ? h`<a class="quitar" href="#" data-pide="p.descartar" style="background:none;color:var(--quitar)">${f.que === "nuevo" ? "No añadirlo" : "Quitar este aviso"}</a>` : ""}</main>${guarda ? h`<div class="pie"><a href="#" data-pide="p.guardar">${boton}</a></div>` : ""}</div>`;
   }
 
   const TOCAR = {
