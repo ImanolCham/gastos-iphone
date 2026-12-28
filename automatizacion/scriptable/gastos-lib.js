@@ -1407,11 +1407,18 @@ function pagoDesdeFila(f, guardado) {
     personas: numero(f.personas) || 1, otra_incluida: f.incluida === "Sí", mi_parte_fija: fija === null ? null : fija * (cambio || 1),
     origen: f.origen || "Manual", enExcel: true, // si la fila desaparece, es que se ha borrado (planificarEnvio)
   });
-  for (const campo of ["provisional", "automatico", "correccion", "eliminado", "etiqueta_viaje", "cambio_fijo", "nota"]) delete pago[campo];
+  for (const campo of ["provisional", "automatico", "correccion", "solo_reparto", "eliminado", "etiqueta_viaje", "cambio_fijo", "nota"]) delete pago[campo];
   if (viaje) pago.etiqueta_viaje = viaje;
   if (cambio) pago.cambio_fijo = cambio;
   if (notas.length) pago.nota = notas.join("; ");
   return pago;
+}
+
+// Un cambio que solo toca la categoría y el reparto (solo_reparto: el botón del widget, que no mira el Excel): todo lo demás,
+// como esté en su fila, que puede haberse cambiado allí a mano.
+function repartoSobreFila(f, pago) {
+  const { categoria, reparto, personas, otra_incluida, mi_parte_fija } = pago;
+  return { ...pagoDesdeFila(f, pago), categoria, reparto, personas, otra_incluida, mi_parte_fija };
 }
 
 // «Revisar pagos»: { pendientes } sin categoría, de cualquier fecha, y { apuntados } de este mes y el pasado, del más
@@ -1644,7 +1651,7 @@ module.exports = { FILAS_RESUMEN, CATEGORIA_DE_FILA,
   COLUMNAS, CALCULADAS, NOTA_PROVISIONAL, NOTA_DUPLICADO, NOTA_CAMBIO, NOTA_REVISAR_CAMBIO, NOTA_REVISAR_IMPORTE, NOTA_RECHAZADO,
   serialExcel, mesDeSerial, fechaLocalIso, urlBce, parseCsvBce, filaTabla, esFinal, estadoEnviado, hayQueEnviar,
   planificarEnvio, filaVacia, idsPorArreglar, huellaDelAnio, normalizarEtiqueta, buscarFila, columnaMes, resumenDesdeValores,
-  pendientesDeClasificar, listaRevision, pagoDesdeFila, faltaCategoria, etiquetaRevision,
+  pendientesDeClasificar, listaRevision, porEnviar, pagoDesdeFila, repartoSobreFila, faltaCategoria, etiquetaRevision,
   letraColumna,
   enlacePanel, enlaceAviso, BARRAS, CATEGORIAS_APARTE, filasDeBarra, gastadoPorBarra, esFilaAparte, parteDe, compararMeses, ritmoMes, objetivoAhorro, mesesCerrados, proponerLimites, esCifraFija, vencimientos, pagoFijo, filaQueYaCuenta, leerEntrada, entradaVacia, gastoHablado,
   categoriaHablada, copiaCaducada, avisoCopia, copiasSobrantes, nombreCopia, esCopia, MAXIMO_BARRAS, filasDeGasto, etiquetaFila, opcionesBarras, barrasVisibles, PARTIDAS_VIAJE, viajeDeMoneda,

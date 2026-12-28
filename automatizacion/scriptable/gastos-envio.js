@@ -280,23 +280,29 @@ async function intentarEnvio(conPaciencia) {
         n++;
         continue;
       }
+      let { pago } = a;
+      let antes = null;
+      if (a.tipo === "actualizar" && pago.solo_reparto) {
+        antes = await graph.leerFila(a.indice);
+        if (antes.id === pago.id) pago = lib.repartoSobreFila(antes, pago);
+      }
       let cambio = 1;
-      if (a.pago.cambio_fijo) {
-        cambio = a.pago.cambio_fijo; // corrección: el cambio que ya tenía la fila
-      } else if (a.pago.importe !== null && a.pago.importe !== undefined && a.pago.moneda && a.pago.moneda !== "EUR") {
+      if (pago.cambio_fijo) {
+        cambio = pago.cambio_fijo; // corrección: el cambio que ya tenía la fila
+      } else if (pago.importe !== null && pago.importe !== undefined && pago.moneda && pago.moneda !== "EUR") {
         try {
-          cambio = await cambioBce(a.pago.moneda, lib.fechaLocalIso(new Date(a.pago.fecha)), cache);
+          cambio = await cambioBce(pago.moneda, lib.fechaLocalIso(new Date(pago.fecha)), cache);
         } catch (e) {
-          if (ahora - new Date(a.pago.fecha) < HORAS_REINTENTO_CAMBIO * 3600000) continue; // se reintenta luego
+          if (ahora - new Date(pago.fecha) < HORAS_REINTENTO_CAMBIO * 3600000) continue; // se reintenta luego
           cambio = null;
         }
       }
-      const fila = lib.filaTabla(a.pago, cambio, a.duplicado ? [lib.NOTA_DUPLICADO] : [], perfil.yo);
+      const fila = lib.filaTabla(pago, cambio, a.duplicado ? [lib.NOTA_DUPLICADO] : [], perfil.yo);
       if (a.tipo === "anadir") {
         nuevas.push({ id: a.pago.id, estado: estadoFinal, fila });
         continue;
       }
-      const antes = await graph.leerFila(a.indice);
+      antes = antes || (await graph.leerFila(a.indice));
       if (a.tipo === "rellenar" ? antes.id || !lib.filaVacia(antes) : antes.id !== a.pago.id) {
         otraVez = true;
         continue;

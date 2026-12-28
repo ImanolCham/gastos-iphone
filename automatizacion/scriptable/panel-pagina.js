@@ -11,10 +11,11 @@ const FC = typeof importModule === "function" ? importModule("panel-formulario-c
 const FE = typeof importModule === "function" ? importModule("panel-formulario-estilo") : require("./panel-formulario-estilo.js");
 const IN = typeof importModule === "function" ? importModule("panel-inicio") : require("./panel-inicio.js");
 const ED = typeof importModule === "function" ? importModule("panel-editor") : require("./panel-editor.js");
+const FS = typeof importModule === "function" ? importModule("panel-formulario-seguir") : require("./panel-formulario-seguir.js");
 
 const ESTILO = `
-:root{--fondo:#F1F4F2;--hoja:#fff;--tinta:#18201C;--tenue:#59635E;--linea:#DCE2DF;--pista:#E6EBE8;--verde:#3FA56B;--rojo:#C8402F;--azul:#3B82D0;--accion:#2F72BC;--apagado:#C3CCC7;--gris:#7D8882;--bien:#1E7A45;--mal:#B5341F;--aviso:rgba(208,138,30,.2);--mancha:196,58,58;--elegida:#fff;--sobre:#fff;--tope:var(--azul);--holgado:#2E8B57;--justo:#D08A1E;--pasado:#C0392B;--peligro:#C8402F;--quitar:var(--mal);--letra:-apple-system,system-ui,sans-serif;--radio:18px;--radio2:14px;--k:1;color-scheme:light dark}
-@media(prefers-color-scheme:dark){:root{--fondo:#0E1210;--hoja:#171D1A;--tinta:#E3E8E5;--tenue:#97A29C;--linea:#2B3430;--pista:#242C28;--apagado:#46514C;--bien:#5CC48A;--mal:#F0806F;--elegida:#3A4640}}
+:root{--fondo:#F1F4F2;--hoja:#fff;--tinta:#18201C;--tenue:#59635E;--linea:#DCE2DF;--pista:#E6EBE8;--verde:#3FA56B;--rojo:#C8402F;--azul:#2A6BB3;--accion:#2F72BC;--apagado:#C3CCC7;--gris:#7D8882;--bien:#1E7A45;--mal:#B5341F;--aviso:rgba(208,138,30,.2);--mancha:196,58,58;--elegida:#fff;--sobre:#fff;--tope:var(--azul);--holgado:#2E8B57;--justo:#D08A1E;--pasado:#C0392B;--peligro:#C8402F;--quitar:var(--mal);--letra:-apple-system,system-ui,sans-serif;--radio:18px;--radio2:14px;--k:1;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--fondo:#0E1210;--hoja:#171D1A;--tinta:#E3E8E5;--tenue:#97A29C;--linea:#2B3430;--pista:#242C28;--apagado:#46514C;--bien:#5CC48A;--mal:#F0806F;--azul:#5A9BE2;--elegida:#3A4640}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 body{margin:0;background:var(--fondo);color:var(--tinta);font:16px/1.4 var(--letra);-webkit-text-size-adjust:100%}
 button:active,a:active{opacity:.6}button,a{font:inherit;color:inherit;background:none;border:0;padding:0;text-align:left;text-decoration:none}
@@ -32,15 +33,15 @@ h2{font-size:13px;letter-spacing:.02em;margin:0 0 10px;text-transform:uppercase}
 .lista{margin:0 0 6px;border-left:2px solid var(--linea);padding-left:10px}.mov{display:flex;align-items:center;gap:8px;min-height:44px;border-bottom:1px solid var(--linea);font-size:15px}.mov:last-child{border:0}.mov:has(small){padding:5px 0}
 .mov>span:first-child small{overflow:hidden;text-overflow:ellipsis}.mov>span:first-child{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mov b{font-weight:600;font-variant-numeric:tabular-nums}.mov .ir{color:var(--tenue)}
 .cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}.cal small{text-align:center;font-size:11px}.dia{height:48px;border-radius:8px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
-.dia i{font:400 10px/1.2 var(--letra);opacity:.8}.dia.no{opacity:.4}.sel{outline:2px solid var(--tinta);outline-offset:-1px}
+.dia i{font:400 11px/1.2 var(--letra)}.dia.no{opacity:.4}.sel{outline:2px solid var(--tinta);outline-offset:-1px}
 .mapa{display:grid;grid-template-columns:auto repeat(12,minmax(0,1fr));gap:2px;align-items:center}.mapa small{font-size:11px;text-align:center}.mapa span{font-size:11.5px;white-space:nowrap;padding-right:4px}
-.celda{height:34px;border-radius:5px;text-align:center;font-size:9px;letter-spacing:-.02em;font-variant-numeric:tabular-nums;color:var(--tinta)}
+.celda{height:34px;border-radius:5px;text-align:center;font-size:9px;letter-spacing:-.02em;font-variant-numeric:tabular-nums;color:var(--tinta)}@media(min-width:385px){.celda{font-size:10px}}@media(min-width:420px){.celda{font-size:11px}}
 .partes{display:flex;gap:2px;margin:0 0 12px;padding:3px;border-radius:calc(var(--radio2) - 1px);background:var(--pista)}.partes a{flex:1;min-width:0;display:flex;align-items:center;justify-content:center;min-height:44px;border-radius:calc(var(--radio2) - 4px);font-size:14px;color:var(--tenue);white-space:nowrap}.partes .si{background:var(--elegida);color:var(--tinta);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.14)}
 .chips{display:flex;gap:6px;overflow-x:auto;margin:0 0 12px;padding:1px}.chips button,.chips a{display:flex;align-items:center;min-height:44px;padding:0 14px;border-radius:22px;background:var(--hoja);white-space:nowrap;font-size:14px}.chips .si{background:var(--tinta);color:var(--hoja)}.hoja .chips{margin:0 0 12px}#l-anio{min-height:42px}.hoja .chips button{background:var(--pista)}.hoja .chips .si{background:var(--tinta)}
 .lectura{min-height:22px;font-size:14px;margin:0 0 4px;font-variant-numeric:tabular-nums}.ley{display:flex;flex-wrap:wrap;gap:2px 14px;font-size:12px;color:var(--tenue);margin-top:6px}.ley i{display:inline-block;width:14px;height:3px;border-radius:2px;vertical-align:middle;margin-right:5px}
 svg{display:block;width:100%;height:auto;touch-action:pan-y;user-select:none;-webkit-user-select:none}svg text{font:10px var(--letra);fill:var(--tenue)}
 .aviso{display:block;background:var(--aviso);border-radius:calc(var(--radio2) - 2px);padding:11px 14px;margin:0 0 12px;font-size:14px;font-weight:600}.hecho{position:sticky;top:calc(env(safe-area-inset-top) + 56px);z-index:1;background:linear-gradient(rgba(63,165,107,.22),rgba(63,165,107,.22)),var(--fondo)}button.aviso{width:100%}a.aviso,button.aviso{min-height:44px}button.mov{width:100%}.hecho small{font-weight:400}.boton{display:inline-flex;align-items:center;min-height:44px;color:var(--azul);font-weight:600;font-size:15px}
-nav{position:fixed;left:0;right:0;bottom:0;z-index:2;display:flex;background:var(--hoja);border-top:1px solid var(--linea);padding-bottom:max(0px,calc(env(safe-area-inset-bottom) - 10px))}nav button{flex:1;min-width:0;min-height:54px;padding-top:4px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11px;font-weight:500;color:var(--tenue)}nav svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}nav .si{color:var(--azul);font-weight:600}
+nav{position:fixed;left:0;right:0;bottom:0;z-index:2;display:flex;background:var(--hoja);border-top:1px solid var(--linea);padding-bottom:max(0px,calc(env(safe-area-inset-bottom) - 10px))}nav button{flex:1;min-width:0;min-height:54px;padding-top:4px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11px;font-weight:500;color:var(--tenue)}nav svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}nav .si{color:var(--azul);font-weight:600}nav .si svg{box-sizing:border-box;width:min(48px,100%);height:30px;margin:-3px 0;padding:3px 0;border-radius:15px;background:color-mix(in srgb,var(--azul) 16%,transparent)}
 nav{font-family:-apple-system,system-ui,sans-serif}header,nav,.cal,.mapa{--k:1}
 @media(max-width:380px){nav button{font-size:10px;letter-spacing:-.02em}}
 @media(max-width:350px){.celda{font-size:0}header:has(.paso) .hora span{font-size:0;gap:0;padding:0}}
@@ -51,7 +52,7 @@ nav{font-family:-apple-system,system-ui,sans-serif}header,nav,.cal,.mapa{--k:1}
 `;
 
 // Se ejecuta dentro de la página: no puede usar nada de fuera, solo lo que recibe y las funciones de gastos-lib.
-function pagina(datos, estado, otras, enCola, guardado, { formulario, inversiones, botes, patrimonio, ajustes, buscador, cuestionario, personalizar, inicio, editor }) {
+function pagina(datos, estado, otras, enCola, guardado, { formulario, inversiones, botes, patrimonio, ajustes, buscador, cuestionario, personalizar, inicio, editor, seguimiento }, seguidos) {
   const ABAJO = { inicio: "Inicio", mes: "Mes", anio: "Año", botes: "Botes", inversiones: "Inversiones", patrimonio: "Patrimonio", ajustes: "Ajustes" };
   const CORTOS = { inversiones: "Invertir" }; // abajo, los seis a la misma distancia sin que se toquen los nombres
   const ICONOS = { inicio: "M4.5 4.5h6v6h-6zM13.5 4.5h6v6h-6zM4.5 13.5h6v6h-6zM13.5 13.5h6v6h-6z", mes: "M4 6.5h16v13H4zM4 10.5h16M8 4v4M16 4v4", anio: "M5 20v-7M12 20V5M19 20v-10", botes: "M7 4h10M8 4v3c-2 1-3 2.5-3 4.5V18a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6.5c0-2-1-3.5-3-4.5V4M5 13h14", inversiones: "M4 17l5-5 4 3 7-8M15 7h5v5", patrimonio: "M4 11.5l8-7 8 7M6.5 9.5V20h11V9.5M10 20v-5.5h4V20", ajustes: "M4 7.5h9M18 7.5h2M4 16.5h2M11 16.5h9M15.5 5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 0 0 0-5M8.5 14a2.5 2.5 0 1 0 0 5a2.5 2.5 0 0 0 0-5" };
@@ -119,12 +120,14 @@ function pagina(datos, estado, otras, enCola, guardado, { formulario, inversione
   let lecturas = {};
 
   // series: [{ color, valores, desde }]; desde: a partir de qué punto es previsión y va discontinua.
-  function lineas(id, { series, tope = null, abajo, lee, cero = false, alto = 170 }) {
-    const [ancho, izq, pie] = [330, 34, 16];
+  function lineas(id, { series, tope = null, abajo, lee, cero = false, alto = 170, sinCifras = false }) {
+    const [ancho, izq, pie] = [330, sinCifras ? 0 : 34, 16];
     const n = Math.max(...series.map((s) => s.valores.length));
     const cifras = series.flatMap((s) => s.valores).concat(tope || []).filter((v) => v !== null);
     const menor = Math.min(...cifras, ...(cero ? [0] : []));
-    const marcas = marcasEje(menor, Math.max(...cifras, menor + 3), 3);
+    // sinCifras: precios de céntimos o de miles, que no caben en el eje; la altura va del menor al mayor.
+    const mayor = Math.max(...cifras);
+    const marcas = sinCifras ? [menor, mayor > menor ? mayor : menor + 1] : marcasEje(menor, Math.max(mayor, menor + 3), 3);
     const [min, max] = [marcas[0], marcas[marcas.length - 1]];
     const x = (i) => izq + 4 + (i / Math.max(1, n - 1)) * (ancho - izq - 10);
     const y = (v) => 6 + (1 - (v - min) / (max - min || 1)) * (alto - pie - 10);
@@ -135,7 +138,7 @@ function pagina(datos, estado, otras, enCola, guardado, { formulario, inversione
     }, lee };
     const cortas = etiquetasEje(marcas);
     return h`<div class="lectura" id="l-${id}">${lee(null)}</div><svg viewBox="0 0 ${ancho} ${alto}" data-grafica="${id}" role="img" aria-label="${texto(lee(null))}">
-      ${marcas.map((m, i) => h`<line x1="${izq}" x2="${ancho}" y1="${y(m)}" y2="${y(m)}" stroke="var(--linea)" stroke-width="1"/><text x="${izq - 4}" y="${y(m) + 3}" text-anchor="end">${tapado() ? "" : cortas[i]}</text>`)}
+      ${marcas.map((m, i) => h`<line x1="${izq}" x2="${ancho}" y1="${y(m)}" y2="${y(m)}" stroke="var(--linea)" stroke-width="1"/>${sinCifras ? "" : h`<text x="${izq - 4}" y="${y(m) + 3}" text-anchor="end">${tapado() ? "" : cortas[i]}</text>`}`)}
       ${tope ? h`<line x1="${izq}" x2="${ancho}" y1="${y(tope)}" y2="${y(tope)}" stroke="var(--tope)" stroke-width="1.5" stroke-dasharray="5 3"/>` : ""}
       ${series.map((s) => { const k = s.desde === undefined ? s.valores.length - 1 : s.desde; return h`<path d="${trozo(s.valores.slice(0, k + 1), 0)}" fill="none" stroke="var(--${s.color})" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>${k < s.valores.length - 1 ? h`<path d="${trozo(s.valores.slice(k), k)}" fill="none" stroke="var(--${s.color})" stroke-width="2" stroke-dasharray="4 4"/>` : ""}`; })}
       ${abajo.map(([i, t]) => h`<text x="${x(i)}" y="${alto - 3}" text-anchor="${i === 0 ? "start" : i === n - 1 ? "end" : "middle"}">${t}</text>`)}<g class="marca"></g></svg>`;
@@ -323,10 +326,11 @@ function pagina(datos, estado, otras, enCola, guardado, { formulario, inversione
 
   function verInversiones() {
     const v = datos.inversiones;
+    if (!v) return h`${personas()}${seg.seccion()}`; // sin inversiones, solo lo que se sigue
     const juntos = datos.modo === "juntos"; // las de los dos, solo para mirar
     const nombreDe = (modo) => (datos.otros.find((o) => o.modo === modo) || {}).nombre;
     const mio = !datos.otros.length || datos.otros[0].modo === datos.modo; // la primera es quien lleva este iPhone
-    if (!v.inversiones.length) return h`${personas()}<section class="hoja vacio">${juntos ? "Aún no hay ninguna." : mio ? "Aún no has apuntado ninguna." : `${nombreDe(datos.modo)} aún no tiene ninguna.`}${juntos ? "" : h`<button class="elige" style="width:100%;margin-top:16px" data-ir="i.nuevo:">Apuntar la primera</button>`}</section>`;
+    if (!v.inversiones.length) return h`${personas()}<section class="hoja vacio">${juntos ? "Aún no hay ninguna." : mio ? "Aún no has apuntado ninguna." : `${nombreDe(datos.modo)} aún no tiene ninguna.`}${juntos ? "" : h`<button class="elige" style="width:100%;margin-top:16px" data-ir="i.nuevo:">Apuntar la primera</button>`}</section>${seg.seccion()}`;
     const tramos = [["1 mes", 31], ["3 meses", 92], ["Todo", 9999]].filter((_, i, l) => !i || v.evolucion.length > l[i - 1][1]);
     const [nombre, cuantos] = tramos.find(([n]) => n === estado.tramo) || tramos[tramos.length - 1];
     const e = v.evolucion.slice(-cuantos);
@@ -335,7 +339,7 @@ function pagina(datos, estado, otras, enCola, guardado, { formulario, inversione
     const viejo = (x) => (Date.parse(v.generado.slice(0, 10)) - Date.parse(x.dia)) / 86400000 > 6; // un fondo tarda hasta cinco días en publicar su precio
     const linea = (x) => h`<span>${juntos ? `${x.nombre} · ${nombreDe(x.de)}` : x.nombre}<small>${x.valor > 0.005 ? [x.esteMes !== null && `último mes ${signo(x.esteMes)}`, !x.isin ? `puesto a mano el ${dia(x.dia)}` : viejo(x) && `precio del ${dia(x.dia)}`].filter(Boolean).join(" · ") : "ya no te queda nada"}</small></span><span style="text-align:right"><b>${euros(x.valor)}</b><small class="${color(x.ganado)}">${signo(x.ganado)}</small></span>`;
     const c = { v, juntos, e, nombre, tramos, lee, color, linea };
-    return h`${personas()}${est().recuadros.inversiones.map((r) => PIEZAS.inversiones[r](c))}${juntos ? h`<p class="q" style="margin:0 14px">Para apuntar o corregir, toca arriba de quién es.</p>` : ""}`;
+    return h`${personas()}${est().recuadros.inversiones.map((r) => PIEZAS.inversiones[r](c))}${juntos ? h`<p class="q" style="margin:0 14px 12px">Para apuntar o corregir, toca arriba de quién es.</p>` : ""}${seg.seccion()}`;
   }
   PIEZAS.inversiones = {
     total: ({ v, e, nombre, tramos, lee, color }) => h`<section class="hoja"><div class="gr">${euros(v.valor)}</div>
@@ -350,6 +354,7 @@ function pagina(datos, estado, otras, enCola, guardado, { formulario, inversione
   // ---- Pintar y tocar
   per = personalizar({ h, datos: () => datos, E, guardado, vestir: () => vestir(), pintar: () => pintar(), icono, alMes: (donde) => { estado.pestana = donde; delete estado.buscar; }, lasFotos, claveDeBote, editor, dibujar: (r) => ini.dibujado(r) });
   const form = formulario({ h, justo, icono, est, datos: () => datos, pintar: () => pintar(), linea: (id, p) => h`<button class="mov" data-ir="editar:${id}"><span>${p.comercio}<small>${dia(p.fecha)}</small></span><b>${p.importe === null ? "¿importe?" : p.moneda === "EUR" ? enLista(p.importe) : `${formatoNumero(p.importe, 2)} ${p.moneda}`}</b><span class="ir">›</span></button>` });
+  const seg = seguimiento({ h, justo, dia, pintar: () => pintar(), lineas, inicial: seguidos, alAnadir: () => { estado.pestana = "inversiones"; } });
   let elPaso = ""; // por dónde va lo que tarda
   const cola = (nueva) => (nueva ? (enCola = nueva) : enCola);
   const deQuien = (modo) => (modo === datos.modo ? datos : recordadas[modo] || datos);
@@ -357,13 +362,13 @@ function pagina(datos, estado, otras, enCola, guardado, { formulario, inversione
   const bote = botes({ h, justo, enLista, datos: () => datos, deQuien, pintar: () => pintar(), dia, de, cola, viaje: (mas) => form.abrir(null, Object.assign({ categoria: (datos.apuntar || {}).deViajes || "Viajes" }, mas)) });
   const pat = patrimonio({ h, justo, euros, datos: () => datos, personas, pintar: () => pintar(), dia, de, cola, estado, lineas, est });
   PIEZAS.patrimonio = pat.piezas;
-  const aj = ajustes({ h, justo, fuera: () => Object.keys(ABAJO).filter((c) => hay(c) && !est().pestanas.includes(c)).map((c) => [c, ABAJO[c]]), hay: () => losAjustes, poner: (a) => { losAjustes = a; }, pintar: () => pintar(), dia, fijo: (x) => form.abrirFijo(x), empezada: () => !!datos.inversiones });
+  const aj = ajustes({ h, justo, fuera: () => Object.keys(ABAJO).filter((c) => hay(c) && !est().pestanas.includes(c)).map((c) => [c, ABAJO[c], ICONOS[c]]), hay: () => losAjustes, poner: (a) => { losAjustes = a; }, pintar: () => pintar(), dia, fijo: (x) => form.abrirFijo(x), empezada: () => !!datos.inversiones });
   const preg = cuestionario({ h, justo, hay: () => losAjustes, pintar: () => pintar(), cola, de, alMes: () => { estado.pestana = "mes"; }, empezada: () => !!datos.inversiones });
   const busca = buscador({ h, justo: enLista, cubrir, datos: () => datos, pintar: () => pintar(), movimiento, de, estado });
   const ini = inicio({ h, form, justo, enLista, de, datos: () => datos, ajustes: () => losAjustes, E, est, piezas: { delMes, mes: PIEZAS.mes, barra, comparado }, euros, signo, dia, movimiento, cuadrito, elegido, fotoDe, cubrir,
     alA: (c, mas) => { IR.pestana(c); if (mas) Object.assign(estado, { mes: datos.mes.meses[datos.mes.meses.length - 1].mes }, mas); pintar(); } });
-  const hay = (c) => (c === "inicio" ? ini.hay() : !!datos[c]); // Inicio no tiene datos suyos
-  const FORMAS = [form, inv, bote, pat, aj, preg, per];
+  const hay = (c) => (c === "inicio" ? ini.hay() : !!datos[c] || (c === "inversiones" && seg.hay())); // Inicio no tiene datos suyos; Inversiones sale también si solo se sigue algo
+  const FORMAS = [form, inv, bote, pat, aj, preg, per, seg];
   const abierta = () => FORMAS.find((x) => x.abierto());
   // Lo que aún no está en el Excel y lo que no ha valido.
   const enCamino = () => enCola.map((x) => (x.fallo ? h`<button class="aviso fallo" data-ir="${{ bote: "b", patrimonio: "p", cuestionario: "c" }[x.pedido.de] || "i"}.cola:${x.clave}">Sin apuntar: ${x.pedido.texto}<small style="color:inherit">${x.fallo} Toca para arreglarlo ›</small></button>`
@@ -380,7 +385,7 @@ function pagina(datos, estado, otras, enCola, guardado, { formulario, inversione
     // Con las flechas no cabe el día y la hora; y con el ojo además, ni la hora.
     const laHora = (x) => (estado.pestana !== "mes" ? x : est().tapar === "no" ? x.replace(/^(\d+\/\d+) .*/, "$1") : "");
     const leyendo = datos.leyendo || esperando();
-    const suya = estado.pestana === "ajustes" || estado.pestana === "inicio" ? datos.mes : datos[estado.pestana];
+    const suya = (estado.pestana === "ajustes" || estado.pestana === "inicio" ? null : datos[estado.pestana]) || datos.mes;
     return h`<a class="hora ${leyendo ? "leyendo" : ""}" href="gastos-panel://leer/${elegida}" aria-label="${leyendo ? "Leyendo tu Excel" : "Actualizar"}"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.6-5.9M20 3.5V8h-4.5"/></svg>${laHora((suya || {}).hora || "")}</span></a>`;
   }
   let pintada = null; // la pestaña que se ve
@@ -415,7 +420,7 @@ function pagina(datos, estado, otras, enCola, guardado, { formulario, inversione
     const sinGuardar = per.barra();
     document.body.innerHTML = cubrir(h`<header>${enBusca ? h`<button class="paso" data-ir="q.cerrar:" aria-label="Volver al mes">‹</button><h1>Buscar</h1>` : h`${estado.pestana === "mes" ? h`<button class="paso" data-ir="paso:-1" ${k > 0 ? "" : "disabled"} aria-label="Mes anterior">‹</button>` : ""}
         <h1 ${enInicio ? h`class="saludo"` : ""} style="${estado.pestana === "mes" ? "text-align:center" : ""}">${titulo.charAt(0).toUpperCase() + titulo.slice(1)}</h1>${estado.pestana === "mes" ? h`<button class="paso" data-ir="paso:1" ${k < meses.length - 1 ? "" : "disabled"} aria-label="Mes siguiente">›</button>` : ""}`}
-        ${ojo()}${reloj()}${estado.pestana === "inversiones" ? (datos.modo === "juntos" ? "" : h`<button class="mas" data-ir="i.nuevo:" aria-label="Apuntar una inversión"></button>`) : estado.pestana === "botes" && bote.hay() ? h`<button class="mas" data-ir="b.nuevo:" aria-label="Gastar, aportar o crear un bote"></button>` : estado.pestana === "patrimonio" ? (pat.puede() ? h`<button class="mas" data-ir="p.nuevo:" aria-label="Añadir algo a tu patrimonio"></button>` : "") : estado.pestana !== "ajustes" && datos.apuntar ? h`<button class="mas" data-ir="apuntar:" aria-label="Apuntar un gasto"></button>` : ""}</header>
+        ${ojo()}${reloj()}${estado.pestana === "inversiones" ? (datos.modo === "juntos" || !datos.inversiones ? "" : h`<button class="mas" data-ir="i.nuevo:" aria-label="Apuntar una inversión"></button>`) : estado.pestana === "botes" && bote.hay() ? h`<button class="mas" data-ir="b.nuevo:" aria-label="Gastar, aportar o crear un bote"></button>` : estado.pestana === "patrimonio" ? (pat.puede() ? h`<button class="mas" data-ir="p.nuevo:" aria-label="Añadir algo a tu patrimonio"></button>` : "") : estado.pestana !== "ajustes" && datos.apuntar ? h`<button class="mas" data-ir="apuntar:" aria-label="Apuntar un gasto"></button>` : ""}</header>
       <main>${hecho()}${visto ? "" : ini.decir()}${aj.decir()}${per.decir()}${buscando()}${enCamino()}${enBusca ? h`${personas()}${busca.ver()}` : h`${estado.pestana === "mes" || enInicio ? preg.enElMes() : ""}${avisos.map(avisar)}${VER[estado.pestana]()}`}</main>${sinGuardar || (datos.deAntes ? h`<div class="deantes" role="status">Actualizando las cifras…</div>` : "")}
       <nav>${est().pestanas.filter(hay).map((c) => h`<button data-ir="pestana:${c}" class="${c === estado.pestana ? "si" : ""}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONOS[c]}"/></svg>${CORTOS[c] || ABAJO[c]}</button>`)}</nav>`.html);
     window.scrollTo(0, y);
@@ -432,7 +437,7 @@ function pagina(datos, estado, otras, enCola, guardado, { formulario, inversione
     abierta: (v) => alternar("abierta", v), dia: (v) => alternar("dia", Number(v)), vista: (v) => { Object.assign(estado, { vista: v, celda: null }); },
     celda: (v) => { estado.celda = v.split(".").map(Number); }, ojo: () => { estado.tapado = !tapado(); }, tramo: (v) => { estado.tramo = v; }, hasta: (v) => { estado.hasta = v; },
   };
-  const SUYAS = { "i.": inv, "b.": bote, "p.": pat, "a.": aj, "c.": preg, "e.": per, "q.": busca, "n.": ini }; // de quién es cada toque y cada campo; los demás, del formulario de gastos o de la página
+  const SUYAS = { "i.": inv, "b.": bote, "p.": pat, "a.": aj, "c.": preg, "e.": per, "q.": busca, "n.": ini, "s.": seg }; // de quién es cada toque y cada campo; los demás, del formulario de gastos o de la página
   // Guardar es un enlace que solo entiende el script (Gastos-Panel); la página no sale de aquí.
   function pedir(e) {
     const b = e.target.closest("[data-pide]");
@@ -453,7 +458,7 @@ function pagina(datos, estado, otras, enCola, guardado, { formulario, inversione
   document.addEventListener("touchstart", () => {}, { passive: true }); // sin esto, iOS no enseña que se está pulsando
   document.addEventListener("input", alEscribir);
   document.addEventListener("change", alEscribir);
-  document.addEventListener("keydown", (e) => { if (e.key === "Enter" && (busca.escribiendo() || preg.abierto())) e.target.blur(); }); // cierra el teclado y deja ver lo encontrado, o el botón de seguir
+  document.addEventListener("keydown", (e) => { if (e.key === "Enter" && (busca.escribiendo() || preg.abierto() || seg.escribiendo())) e.target.blur(); }); // cierra el teclado y deja ver lo encontrado, o el botón de seguir
   function poner(nuevos) {
     if (nuevos.modo !== datos.modo) estado.celda = null; // en la otra persona, esa fila del mapa puede ser otra categoría
     // Lo apuntado con un botón sigue dicho, con su «Deshacer», hasta que se toque otra cosa.
@@ -563,6 +568,7 @@ function pagina(datos, estado, otras, enCola, guardado, { formulario, inversione
     alLlegar();
   };
   window.encontrado = (x) => inv.encontrado(x);
+  window.seguido = (r) => { if (!seg.contestado(r)) alLlegar(); }; // lo que se sigue: una respuesta o precios nuevos
   // Lo que se ha tocado en el widget o en un aviso: { apuntar: [categorías] }, { editar: id }, { revisar: true } o { ajuste: pantalla }.
   const { apuntar, editar, revisar, ajuste } = estado;
   for (const campo of ["apuntar", "editar", "revisar", "ajuste"]) delete estado[campo];
@@ -585,11 +591,11 @@ function pagina(datos, estado, otras, enCola, guardado, { formulario, inversione
 const json = (x) => JSON.stringify(x).replace(/</g, "\\u003c");
 // cola: lo pedido que aún no está en el Excel (panel-cola).
 // guardado: lo de Gastos/estilo.json, { version, estilo, antes }, o nada.
-function html(datos, estado = {}, otras = [], cola = [], guardado = null) {
+function html(datos, estado = {}, otras = [], cola = [], guardado = null, seguidos = null) {
   // Todas las letras crecen con --k (el tamaño que se elija).
-  const hojas = `${ESTILO}${F.ESTILO}${FQ.ESTILO}${FI.ESTILO}${FC.ESTILO}${FE.ESTILO}${IN.ESTILO}${ED.ESTILO}`.replace(/(font-size:|font:(?:\d+ )?)([\d.]+)px/g, "$1calc($2px*var(--k))");
+  const hojas = `${ESTILO}${F.ESTILO}${FQ.ESTILO}${FI.ESTILO}${FC.ESTILO}${FE.ESTILO}${IN.ESTILO}${ED.ESTILO}${FS.ESTILO}${FA.ESTILO}${FB.ESTILO}`.replace(/(font-size:|font:(?:\d+ )?)([\d.]+)px/g, "$1calc($2px*var(--k))");
   const suyo = limpiar(guardado && guardado.estilo);
   return `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';script-src 'unsafe-inline';img-src data:"><title>Gastos</title><style>${hojas}</style><style id="estilo">${css(suyo)}</style></head><body><script>${[lib.formatoNumero, lib.formatoCorto, lib.marcasEje, lib.etiquetasEje, lib.nivelBarra, estilos, lib.parseNumero, lib.noEsTexto, FC.losNombres, FC.sumas, FC.reparto, IN.puedesGastar, FQ.llano, IN.loPropio, ED.dondeCae, ED.reordenado].join("\n")}
-(${pagina})(${json(datos)}, ${json(Object.assign({ pestana: suyo.abre }, estado))}, ${json(otras)}, ${json(cola)}, ${json(guardado)}, { formulario: ${F.formulario}, inversiones: ${FI.inversiones}, botes: ${FB.botes}, patrimonio: ${FP.patrimonio}, ajustes: ${FA.ajustes}, buscador: ${FQ.buscador}, cuestionario: ${FC.cuestionario}, personalizar: ${FE.personalizar}, inicio: ${IN.inicio}, editor: ${ED.editor} })</script></body></html>`;
+(${pagina})(${json(datos)}, ${json(Object.assign({ pestana: suyo.abre }, estado))}, ${json(otras)}, ${json(cola)}, ${json(guardado)}, { formulario: ${F.formulario}, inversiones: ${FI.inversiones}, botes: ${FB.botes}, patrimonio: ${FP.patrimonio}, ajustes: ${FA.ajustes}, buscador: ${FQ.buscador}, cuestionario: ${FC.cuestionario}, personalizar: ${FE.personalizar}, inicio: ${IN.inicio}, editor: ${ED.editor}, seguimiento: ${FS.seguimiento} }, ${json(seguidos)})</script></body></html>`;
 }
 module.exports = { html, json };

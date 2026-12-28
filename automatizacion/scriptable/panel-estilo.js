@@ -37,7 +37,7 @@ function estilos() {
   const T = (claro, oscuro) => [claro, oscuro].map((v) => juego(["fondo", "hoja", "tinta", "tenue", "linea", "pista", "apagado", "gris", "azul", "accion", "elegida"], v));
   const tema = (nombre, pone, claro, oscuro) => { const [c, o] = T(claro, oscuro); return { nombre, pone, claro: c, oscuro: o }; };
   const TEMAS = {
-    serie: tema("De serie", {}, "#F1F4F2 #FFFFFF #18201C #59635E #DCE2DF #E6EBE8 #C3CCC7 #7D8882 #3B82D0 #2F72BC #FFFFFF", "#0E1210 #171D1A #E3E8E5 #97A29C #2B3430 #242C28 #46514C #7D8882 #3B82D0 #2F72BC #3A4640"),
+    serie: tema("De serie", {}, "#F1F4F2 #FFFFFF #18201C #59635E #DCE2DF #E6EBE8 #C3CCC7 #7D8882 #2A6BB3 #2F72BC #FFFFFF", "#0E1210 #171D1A #E3E8E5 #97A29C #2B3430 #242C28 #46514C #7D8882 #5A9BE2 #2F72BC #3A4640"),
     noche: tema("Noche", { modo: "oscuro", pareja: "naranja-azul" }, "#F3F2F8 #FFFFFF #1C1A26 #5F5C70 #DFDCE8 #E9E7F0 #C6C2D3 #85819A #6A4CE2 #6A4CE2 #FFFFFF", "#0A0A0D #16161B #ECECF1 #A0A0AE #2A2A33 #25252E #4A4A57 #7F7F8E #A89AF5 #6A4CE2 #35353F"),
     papel: tema("Papel", { modo: "claro", letra: "redonda", esquinas: "redondas", titulos: "normales" }, "#F6EFE6 #FFFBF5 #2A211A #6E6257 #E6DBCD #EDE3D6 #CFC2B1 #8E8172 #0F6E63 #0F6E63 #FFFBF5", "#14100C #1F1914 #EFE6DB #A99C8D #362D25 #2C241D #54483C #887B6D #4DB6A8 #0F6E63 #463A2F"),
     mar: tema("Mar", {}, "#EEF4F8 #FFFFFF #13202B #53626F #D8E2EA #E2EAF1 #BCCAD6 #768795 #0B6FA8 #0B6FA8 #FFFFFF", "#081018 #111C27 #E2EAF1 #93A4B3 #243342 #1D2A37 #415467 #728496 #56B4E9 #0B6FA8 #2F4254"),

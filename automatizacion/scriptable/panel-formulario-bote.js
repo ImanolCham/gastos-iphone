@@ -8,6 +8,7 @@ function botes({ h, justo, enLista, datos, deQuien, pintar, dia, de, cola, viaje
   let numero = 0;
   let arriba = 0;
   const enteros = {}; // los botes con todos sus apuntes a la vista
+  const abiertos = {}; // los botes con los botones de «⋯» a la vista
   // Con el formulario abierto, los de quien se eligió: uno que falló puede ser de otra persona.
   const todo = () => (f ? deQuien(f.duenio) : datos()).botes || { botes: [] };
   const nombreDe = (modo) => (datos().otros.find((o) => o.modo === modo) || {}).nombre;
@@ -187,7 +188,10 @@ function botes({ h, justo, enLista, datos, deQuien, pintar, dia, de, cola, viaje
     return h`${lleva === null ? "" : h`<div style="margin-top:12px"><div class="fila"><span>Meta: <b>${enLista(b.meta)}</b></span><span class="pct">${Math.floor(lleva * 100)} %</span></div><div class="pista"><i style="width:${(lleva * 100).toFixed(1)}%;background:var(--${lleva < 1 ? "tope" : "verde"})"></i></div><small style="margin-top:6px">${laMeta(saldo(b), b.cadaMes, b.meta, b.para, enLista)}</small></div>`}
       ${todo().soloVer ? "" : botones(b, pares, suyos)}`;
   }
-  const botones = (b, pares, suyos) => h`${b.propio && b.cadaMes > 0 ? h`<small style="margin-top:8px">${enLista(b.cadaMes)} cada mes, automáticamente</small>` : ""}<div class="opc" style="margin-top:12px">${pares.map(([v, t]) => h`<button data-ir="b.${v}:${b.nombre}">${t}</button>`)}</div>
+  const DELANTE = ["gastar", "apartar"]; // a la vista en cada bote; lo demás, tras «⋯»
+  const boton = (b, [v, t]) => h`<button data-ir="b.${v}:${b.nombre}">${t}</button>`;
+  const botones = (b, pares, suyos) => h`${b.propio && b.cadaMes > 0 ? h`<small style="margin-top:8px">${enLista(b.cadaMes)} cada mes, automáticamente</small>` : ""}<div class="opc delante">${pares.filter(([v]) => DELANTE.includes(v)).map((par) => boton(b, par))}<button class="puntos" data-ir="b.mas:${b.nombre}" aria-label="Más opciones de ${b.nombre}" aria-expanded="${String(!!abiertos[b.nombre])}">⋯</button></div>
+      ${abiertos[b.nombre] ? h`<div class="opc" style="margin-top:8px">${pares.filter(([v]) => !DELANTE.includes(v)).map((par) => boton(b, par))}</div>` : ""}
       ${suyos.length ? h`<div style="margin-top:8px">${suyos.map((x) => h`<button class="mov" data-ir="b.apunte:${b.nombre}|${x.clave}"><span>${x.concepto || como(x)}<small>${dia(x.dia)}${x.concepto ? ` · ${como(x).toLowerCase()}` : ""}</small></span><b class="${sube(x) > 0 ? "bien" : ""}">${sube(x) > 0 ? "+" : "−"}${enLista(Math.abs(x.importe))}</b><span class="ir">›</span></button>`)}</div>` : ""}
       ${suyos.length < (b.apuntes || []).length ? h`<button class="boton" data-ir="b.todos:${b.nombre}">Ver los ${b.apuntes.length} apuntes ›</button>` : ""}`;
   // Lo que se dice debajo de todos.
@@ -208,6 +212,7 @@ function botes({ h, justo, enLista, datos, deQuien, pintar, dia, de, cola, viaje
     nuevo: () => { const u = usables(); if (!u.length) return poner({ que: "nuevo" }); return abrir("gastar", u.length === 1 && !deViajes(u[0]) ? u[0].nombre : null); },
     cambiar: (n) => { const b = uno(n); poner({ que: "cambiar", bote: n, nombre: n, cadaMes: cifra(b.cadaMes), meta: cifra(b.meta), para: b.para || "" }); },
     todos: (n) => { enteros[n] = true; pintar(); },
+    mas: (n) => { abiertos[n] = !abiertos[n]; pintar(); },
     apunte: (v) => {
       const corte = v.lastIndexOf("|"); // el nombre de uno de la hoja BOTES puede llevar otra
       const [bote, clave] = [v.slice(0, corte), v.slice(corte + 1)];
@@ -293,4 +298,6 @@ function botes({ h, justo, enLista, datos, deQuien, pintar, dia, de, cola, viaje
 
   return { abierto: () => !!f, escribiendo: () => !!f, ver, acciones, pie, hay: () => usables().length > 0 || puedeCrear(), tocar: (que, v) => { if (TOCAR[que] && (f || !EN_FORMULARIO.includes(que))) TOCAR[que](v); }, escribir, pedir };
 }
-module.exports = { botes };
+const ESTILO = `.opc.delante{display:flex;gap:8px;margin-top:12px}.opc.delante button{flex:1}.opc.delante .puntos{flex:0 0 52px;font-size:22px;line-height:1}
+`;
+module.exports = { botes, ESTILO };

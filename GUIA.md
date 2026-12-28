@@ -130,8 +130,8 @@ Es una pantalla dentro de Scriptable con lo mismo que los widgets y más detalle
 - **Mes:** en qué se ha ido. Toca una barra y salen sus gastos; toca un gasto y lo corriges o lo eliminas ahí mismo. Debajo tienes lo de cada día y, con las flechas, los meses anteriores. Con la **lupa** buscas un gasto por el sitio, la categoría o el importe.
 - **Año:** ingresos, gastos, un mapa por categorías y tu dinero total. Toca una gráfica para leer la cifra.
 - **Patrimonio:** lo que tienes (un piso, un coche…) y lo que debes, con el nombre y el valor que tú pongas. El total suma también tu dinero líquido y tus inversiones, que salen solos, y tiene su propia gráfica. Si sois dos, cada persona tiene el suyo y «Juntos» los suma. Lo que añades ahí no cambia tu dinero total ni tus gastos. Cambia el valor cuando quieras; lo de antes se queda en la gráfica.
-- **Botes:** para ir guardando para algo. Si sois dos, cada persona tiene los suyos y en «Juntos» se ven todos; los primeros de cada una los crea quien instaló el Excel, eligiendo arriba de quién son. Crea los que quieras, con una meta y una cantidad que se aporta automáticamente cada mes si te hace falta. Lo que aportas cuenta como gasto de ese mes; lo que gastas del bote, no, porque ya contó. Puedes pasar dinero de uno a otro, corregir o borrar cualquier apunte (tócalo) y, en **Cambiar o borrar**, cerrar un bote guardando sus apuntes o borrarlo del todo. Al crear el primero, el iPhone guarda una copia de tu Excel y le añade las pestañas «Mis botes» y «Apuntes de botes». También te pregunta en qué fila de la hoja del año contar lo que aportes: en una nueva, justo encima de «TOTAL GASTO», o en una de las que tienes a cero. La que elijas se llamará «GASTO OTROS BOTES» y el total la suma. Si eliges «En ninguna», lo que aportes no cuenta como gasto. No cambies el nombre de esas pestañas ni de esa fila. Si lo que hay no es lo que debería, toca **Corregir total** y pon la cifra buena: no cuenta como gasto. Si tu Excel ya tenía una hoja BOTES, **Juntar estos botes con los nuevos** hace que funcionen igual que los demás desde el mes siguiente, sin cambiar el gasto.
-- **Inversiones:** solo sale si tu Excel las lleva. Si sois dos, cada persona tiene las suyas: elige arriba de quién son; en «Juntos» se suman, solo para mirar. El **＋** apunta lo que metes, lo que vendes o una inversión nueva; toca una para ver sus apuntes, corregirlos o borrarlos.
+- **Botes:** para ir guardando para algo. Si sois dos, cada persona tiene los suyos y en «Juntos» se ven todos; los primeros de cada una los crea quien instaló el Excel, eligiendo arriba de quién son. Crea los que quieras, con una meta y una cantidad que se aporta automáticamente cada mes si te hace falta. Lo que aportas cuenta como gasto de ese mes; lo que gastas del bote, no, porque ya contó. Puedes pasar dinero de uno a otro, corregir o borrar cualquier apunte (tócalo) y, en **⋯** → **Cambiar o borrar**, cerrar un bote guardando sus apuntes o borrarlo del todo. Al crear el primero, el iPhone guarda una copia de tu Excel y le añade las pestañas «Mis botes» y «Apuntes de botes». También te pregunta en qué fila de la hoja del año contar lo que aportes: en una nueva, justo encima de «TOTAL GASTO», o en una de las que tienes a cero. La que elijas se llamará «GASTO OTROS BOTES» y el total la suma. Si eliges «En ninguna», lo que aportes no cuenta como gasto. No cambies el nombre de esas pestañas ni de esa fila. Si lo que hay no es lo que debería, toca **⋯** → **Corregir total** y pon la cifra buena: no cuenta como gasto. Si tu Excel ya tenía una hoja BOTES, **Juntar estos botes con los nuevos** hace que funcionen igual que los demás desde el mes siguiente, sin cambiar el gasto.
+- **Inversiones:** solo sale si tu Excel las lleva o si sigues algún precio (ver «Seguir precios sin comprar»). Si sois dos, cada persona tiene las suyas: elige arriba de quién son; en «Juntos» se suman, solo para mirar. El **＋** apunta lo que metes, lo que vendes o una inversión nueva; toca una para ver sus apuntes, corregirlos o borrarlos.
 - **Ajustes:** cómo se ve la app (ver «A tu gusto»), límites, barras, gastos fijos, cómo fue el mes pasado, pausar o cambiar el Excel, compartirlo, copia de seguridad y actualizar.
 - **Para salir:** desliza hacia arriba, como en cualquier app. Si tocas la X sin querer, el panel se vuelve a abrir donde estaba; para volver a Scriptable, tócala dos veces seguidas.
 - **＋:** apunta un gasto o un ingreso sin salir del panel: importe, qué es, categoría y cómo se reparte. Debajo tienes devoluciones, otra moneda y repartir en varios meses. Los sitios donde más apuntas salen arriba: tócalos y se rellena todo, menos el importe si cambia cada vez. Al apuntarlo vuelves al panel y se envía al Excel mientras sigues; no hace falta esperar. Sin internet, se guarda y se envía más tarde.
@@ -189,7 +189,7 @@ Qué puedes poner:
 4. Si quieres, pon una meta, para cuándo y lo que aportas cada mes. Lo de cada mes se aporta solo el día 1, desde el mes que viene.
 5. Toca **Crear** y deja el panel abierto: la primera vez puede tardar unos minutos. Si sales, sigue al volver.
 
-Después, en cada bote tienes **Aportar**, **Gastar** y **Corregir total**.
+Después, en cada bote tienes **Aportar** y **Gastar** a la vista, y en **⋯**, **Corregir total** y lo demás.
 
 ### Tu patrimonio
 
@@ -228,6 +228,17 @@ Sáltate este paso si no inviertes. Puedes hacerlo otro día.
 - **Si no cuadra con tu bróker:** toca la inversión, **No cuadra**, y pon lo que ves allí. Con las que no tienen ISIN, haz lo mismo para poner su valor al día.
 - Los precios se ponen solos cuando se refresca el widget. Vienen de Yahoo Finance.
 - La gráfica sale a partir del segundo día.
+
+### Seguir precios sin comprar
+
+Para mirar cómo va una cripto, un ETF, una acción o un fondo que no tienes, o para probar qué habría pasado.
+
+1. En **Inversiones**, abajo, en **Siguiendo**, toca **＋**. Si no inviertes y no te sale esa pestaña: **Ajustes** → **Seguir precios**.
+2. Escribe su nombre, su símbolo o su ISIN y toca **Buscar** (los nombres, en inglés: para el oro, «physical gold»). Toca el que quieras.
+3. Tócalo en la lista para ver su precio y su gráfica. En **Probar con una cantidad** pon cuánto meterías y qué día, que puede ser uno pasado: te dice cuánto tendrías hoy, sin contar dividendos ni comisiones.
+4. Para quitarlo, **Dejar de seguir**.
+
+No suma en tu dinero ni en tus inversiones, y no toca el Excel. La lista se guarda en tu iPhone (si sois dos, cada persona la suya), con hasta 20. Los precios se ponen al día al abrir el panel y con **↻**. Vienen de Yahoo Finance, que solo recibe lo que buscas, nunca cantidades.
 
 ## El día a día
 

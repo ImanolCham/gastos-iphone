@@ -120,6 +120,15 @@ async function leerResumen(nombre = "resumen", deVerdad = true) {
   return leerJSON(fm.joinPath(RAIZ, `${nombre}.json`), null, deVerdad);
 }
 
+// Para lo que solo está en el iPhone: si el archivo no se entiende, se aparta con otro nombre en vez de escribir encima.
+function apartarResumen(nombre) {
+  const [ruta, roto] = [fm.joinPath(RAIZ, `${nombre}.json`), fm.joinPath(RAIZ, `${nombre}-roto.json`)];
+  if (!fm.fileExists(ruta)) return false;
+  if (fm.fileExists(roto)) fm.remove(roto);
+  fm.move(ruta, roto);
+  return true;
+}
+
 function guardarResumen(resumen, nombre = "resumen") {
   if (nombre === "panel-cola") olvidarPantalla(); // inversiones y botes pedidos desde el panel
   escribirJSON(fm.joinPath(RAIZ, `${nombre}.json`), resumen);
@@ -207,4 +216,4 @@ function archivar(enviados, ahora, dias) {
 }
 
 module.exports = { marcaPagos, hayPantalla, leerPantalla, guardarPantalla, recordarLeido, asegurarCarpetas, leerReglas, guardarReglas, leerRepartos, guardarRepartos, guardarPago, leerPendientes, leerResumen,
-  guardarResumen, olvidarLeido, leerEnviados, guardarEnviados, archivar, tomarCerrojo, tengoCerrojo, soltarCerrojo };
+  guardarResumen, apartarResumen, olvidarLeido, leerEnviados, guardarEnviados, archivar, tomarCerrojo, tengoCerrojo, soltarCerrojo };

@@ -10,6 +10,14 @@ const ULTIMO = "clasificado"; // { id, titulo, dicho, cuando, correccion, antes,
 const MINUTOS_DESHACER = 10;
 const CAMPOS = ["categoria", "reparto", "personas", "otra_incluida", "mi_parte_fija"];
 
+// Desde aquí solo cambian esos campos, así que al enviarlo manda el Excel en lo demás (repartoSobreFila). Salvo que haya otro
+// cambio hecho en el iPhone esperando a enviarse, que se perdería: entonces va el pago entero.
+async function corregirReparto(p, pago, ahora) {
+  const otroEsperando = p.correccion && !p.solo_reparto && lib.porEnviar(p, await io.leerEnviados());
+  if (!otroEsperando) pago.solo_reparto = true;
+  ui.corregir(pago, ahora);
+}
+
 // En dos líneas: la categoría y cómo se reparte, si no es lo normal.
 function partir(etiqueta) {
   const [categoria, reparto = ""] = etiqueta.replace(" (última vez)", "").split(" · ");
@@ -47,7 +55,7 @@ async function clasificar({ id, categoria: elegida, reparto }, ahora) {
   const clave = lib.claveRegla(p.comercio);
   const base = ui.limpiar(p);
   const pago = Object.assign({}, base, { categoria }, reparto ? { mi_parte_fija: null, ...reparto } : lib.repartoPorDefecto(categoria, !perfilMod.perfil().otro));
-  ui.corregir(pago, ahora);
+  await corregirReparto(p, pago, ahora);
   const { categoria: dicha, detalle } = partir(reparto ? lib.etiquetaReparto(pago, perfilMod.perfil().otro) : categoria);
   io.guardarResumen({ version: 1, id, titulo: ui.tituloGasto(p), dicho: [dicha, detalle].filter(Boolean).join(", "), cuando: ahora.toISOString(), correccion: pago.correccion,
     antes: Object.fromEntries(CAMPOS.map((c) => [c, base[c]])), regla: reglas[clave] || null, reparto: repartos[clave] || null }, ULTIMO);
@@ -59,7 +67,7 @@ async function deshacer(id, ahora) {
   const u = await io.leerResumen(ULTIMO);
   const p = await elPago(id);
   if (!u || u.id !== id || u.deshecho || !p || p.correccion !== u.correccion) return; // se ha cambiado después en otro sitio
-  ui.corregir(Object.assign(ui.limpiar(p), u.antes), ahora);
+  await corregirReparto(p, Object.assign(ui.limpiar(p), u.antes), ahora);
   io.guardarResumen({ ...u, deshecho: true }, ULTIMO);
   const clave = lib.claveRegla(p.comercio);
   const volver = (todas, antes) => { const { [clave]: _, ...resto } = todas; return antes ? { ...resto, [clave]: antes } : resto; };

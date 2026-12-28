@@ -1,5 +1,5 @@
 // gastos-bolsa.js — precios de fondos, ETF y acciones por su ISIN, de Yahoo Finance (gratis y sin clave, pero no es un servicio oficial).
-// Solo se envía el ISIN o el nombre del fondo: nunca cuánto se tiene.
+// Solo se envía el ISIN, el símbolo o lo que se escribe al buscar: nunca cuánto se tiene.
 const inv = importModule("gastos-fondos");
 const YAHOO = "https://query1.finance.yahoo.com";
 
@@ -51,4 +51,22 @@ async function buscar(isin) {
   return inv.mejorBolsa([mejor, ...inv.mismaClase(mejor.serie, otras)]);
 }
 
-module.exports = { series, buscar };
+// Para seguir: lo que coincide con un nombre, un símbolo o un ISIN, sin precios. Ni índices ni futuros: no se pagan en euros.
+const CLASES = { CRYPTOCURRENCY: "Cripto", ETF: "ETF", EQUITY: "Acción", MUTUALFUND: "Fondo" };
+async function encontrar(texto) {
+  const { quotes = [] } = await pedir(`/v1/finance/search?quotesCount=12&newsCount=0&q=${encodeURIComponent(texto)}`);
+  const salen = [];
+  for (const q of quotes.filter((x) => x.symbol && Object.hasOwn(CLASES, x.quoteType))) {
+    const cripto = q.quoteType === "CRYPTOCURRENCY";
+    const nombre = String(q.longname || q.shortname || q.symbol).trim();
+    const r = { simbolo: q.symbol, nombre: cripto ? nombre.replace(/\s+(USD|EUR)$/, "") : nombre, clase: CLASES[q.quoteType], bolsa: cripto ? "" : String(q.exchDisp || "") };
+    // Una cripto puede venir en euros y en dólares. Todo se ve en euros: sale una sola, mejor la de euros.
+    const moneda = (s) => s.replace(/-[A-Z]{3}$/, "");
+    const ya = cripto ? salen.findIndex((x) => x.clase === r.clase && moneda(x.simbolo) === moneda(r.simbolo)) : -1;
+    if (ya < 0) salen.push(r);
+    else if (r.simbolo.endsWith("-EUR")) salen[ya] = r;
+  }
+  return salen.slice(0, 8);
+}
+
+module.exports = { series, buscar, encontrar };

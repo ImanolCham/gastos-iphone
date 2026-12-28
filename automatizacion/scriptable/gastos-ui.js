@@ -281,7 +281,7 @@ function volver() {
 // El pago sin las marcas del registro automático.
 function limpiar(p) {
   const base = Object.assign({}, p);
-  for (const campo of ["provisional", "automatico", "correccion"]) delete base[campo];
+  for (const campo of ["provisional", "automatico", "correccion", "solo_reparto"]) delete base[campo];
   return base;
 }
 

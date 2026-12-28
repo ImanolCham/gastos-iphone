@@ -23,6 +23,7 @@ const apuntar = importModule("panel-apuntar");
 const invertir = importModule("panel-invertir");
 const botes = importModule("panel-botes");
 const patrimonio = importModule("gastos-patrimonio");
+const seguir = importModule("gastos-seguir");
 const pedidos = importModule("panel-cola");
 const ajustes = importModule("panel-ajustes");
 const SIN_EXCEL = ["guardarEstilo", "volverEstilo", "guardarFoto", "quitarFoto", "copiarTexto", "pegarTexto"]; // no tocan el Excel: van al momento, también en pausa o sin conexión
@@ -286,7 +287,8 @@ async function main() {
   io.recordarLeido();
   const estado = leerEstado((args.queryParameters || {}).en);
   if (!ajustes.PANTALLAS.includes(estado.ajuste)) delete estado.ajuste;
-  let [eleccion, suEstilo] = await Promise.all([guardadoEn("barras").then((x) => (x || {}).barras), guardadoEn("estilo")]); // suEstilo: { version, estilo, antes }
+  let [eleccion, suEstilo, seguidos] = await Promise.all([guardadoEn("barras").then((x) => (x || {}).barras), guardadoEn("estilo"), // suEstilo: { version, estilo, antes }
+    seguir.vista(new Date()).catch((e) => ({ lista: [], hora: null, fallo: e.message }))]); // seguidos: lo que se sigue sin tenerlo
   let modo = OTROS.some((o) => o.modo === estado.modo) ? estado.modo : PERFIL.modo;
   let vez = 0;
   const ultima = {}; // de cada persona, la última lectura que se ha empezado: lo que llegue de una anterior ya es viejo
@@ -503,6 +505,40 @@ async function main() {
   }
   const buscarFondo = async ({ clave, isin, quien = "persona1" }) => mandar(`encontrado(${json({ clave, ...(await invertir.buscar(isin, ((await guardadoEn(cartera.de(quien).RESUMEN)) || {}).inversiones || []).catch((e) => ({ error: e.message }))) })})`);
 
+  // ---- Lo que se sigue sin tenerlo (gastos-seguir). Es de este iPhone y el Excel no se toca: va al momento, también en pausa.
+  let envios = Promise.resolve(); // de uno en uno: lo último que llega a la página es lo último guardado
+  function mandarSeguidos(mas) {
+    const este = envios.then(async () => {
+      seguidos = await seguir.vista(new Date());
+      await mandar(`seguido(${json({ ...seguidos, ...mas })})`);
+    });
+    envios = este.catch(() => {});
+    return este;
+  }
+  async function ponerPrecios(forzar = false) {
+    try {
+      const { pedidos: cuantos, fallo } = await seguir.alDia(new Date(), forzar);
+      if (cuantos) await mandarSeguidos({ fallo });
+    } catch (e) {
+      await mandar(`seguido(${json({ fallo: e.message })})`);
+    }
+  }
+  async function atenderSeguir({ clave, que, ...x }) {
+    const ahora = new Date();
+    const responder = (mas) => mandar(`seguido(${json({ clave, ...mas })})`);
+    try {
+      if (que === "buscar") return await responder({ resultados: await seguir.buscar(x.texto) });
+      if (que === "anadir") await seguir.anadir(x, ahora);
+      else if (que === "quitar") await seguir.quitar(x.simbolo);
+      else if (que === "probar") await seguir.probar(x.simbolo, x.euros, x.dia, ahora);
+      else if (que === "sinPrueba") await seguir.sinPrueba(x.simbolo);
+      else return;
+      await mandarSeguidos({ clave, simbolo: x.simbolo });
+    } catch (e) {
+      await responder({ error: e.message });
+    }
+  }
+
   // Lo que se toque antes de haber empezado a leer espera a eso, para que no quede encima algo de antes.
   let yaHaEmpezado;
   const empezado = new Promise((r) => { yaHaEmpezado = r; });
@@ -514,13 +550,17 @@ async function main() {
     else if (que === "leer" && resto !== modo) {
       modo = resto;
       alAcabar(empezado.then(() => cambiarA(resto)).catch(() => {}));
-    } else if (que === "leer" && !leyendo[modo]) alAcabar(empezado.then(() => refrescar({ todo: true })).then(escribirCola).catch(() => {})); // ↻: también los años cerrados
+    } else if (que === "leer" && !leyendo[modo]) {
+      alAcabar(ponerPrecios(true).catch(() => {}));
+      alAcabar(empezado.then(() => refrescar({ todo: true })).then(escribirCola).catch(() => {})); // ↻: también los años cerrados
+    }
     else if (que === "guardar") guardar(leerEstado(decodeURIComponent(resto)));
     else if (que === "eliminar") guardar({ ...leerEstado(decodeURIComponent(resto)), eliminar: true });
     else if (que === "anotar") alAcabar(empezado.then(() => anotar(leerEstado(decodeURIComponent(resto)))).catch(() => mandarCola()));
     else if (que === "descartar") alAcabar(empezado.then(() => enTurno(() => pedidos.descartar(leerEstado(decodeURIComponent(resto)).clave))).then(escribirCola).then(mandarCola).catch(() => {}));
     else if (que === "buscar") alAcabar(buscarFondo(leerEstado(decodeURIComponent(resto))).catch(() => {}));
     else if (que === "ajuste") alAcabar(empezado.then(() => ajustar(leerEstado(decodeURIComponent(resto)))).catch(() => {}));
+    else if (que === "seguir") alAcabar(atenderSeguir(leerEstado(decodeURIComponent(resto))).catch(() => {}));
     else if (url === version.atajo) Safari.open(url); // el atajo de los pagos: ninguna otra web se abre desde aquí
     else if (/^(scriptable|whatsapp|sms):/.test(url)) {
       if (/^scriptable:/.test(url)) deVerdad = true;
@@ -533,12 +573,13 @@ async function main() {
     for (const [bote, foto] of Object.entries(((await guardadoEn("fotos")) || {}).fotos || {})) await mandar(`fotos(${json({ [bote]: foto })})`);
   }
   async function abrir(datos, deOtras) {
-    const pagina = html(datos, estado, deOtras, (await pedidos.cola().catch(() => [])).filter((p) => !p.descartado), suEstilo);
+    const pagina = html(datos, estado, deOtras, (await pedidos.cola().catch(() => [])).filter((p) => !p.descartado), suEstilo, seguidos);
     await w.loadHTML(pagina);
     w.shouldAllowRequest = alTocar; // después de cargar: contesta que no a todo, y antes cortaba la carga («The loading operation was cancelled»)
     Timer.schedule(MS_ABRIR, false, yaSeVe);
     cierre = w.present(true).then(yaSeVe).then(quedarse);
     alAcabar(mandarFotos().catch(() => {}));
+    alAcabar(ponerPrecios().catch(() => {})); // con la página ya a la vista, para no retrasarla
   }
   // Scriptable no deja quitar la X, y se toca sin querer: al cerrarse, la misma página se vuelve a abrir como estaba. Para salir se desliza
   // hacia arriba, como en cualquier app; para volver a Scriptable, la X dos veces seguidas. Así tampoco puede quedarse abriéndose sin parar.

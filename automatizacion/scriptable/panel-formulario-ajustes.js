@@ -41,21 +41,33 @@ function ajustes({ h, justo, hay, poner, pintar, dia, fijo, empezada, fuera }) {
     window.scrollTo(0, arriba);
   }
 
-  const enlace = (pide, texto, detalle) => h`<a class="mov" href="#" data-pide="${pide}"><span>${texto}<small>${detalle}</small></span><span class="ir">›</span></a>`;
-  const fila = (que, texto, detalle) => enlace(`a.abrir:${que}`, texto, detalle);
+  // El dibujo de cada fila, del color de su grupo.
+  const DIBUJOS = {
+    personalizar: "M12 3a9 9 0 1 0 0 18c1.5 0 2-1 2-2s-1-1.5-1-2.5S14 15 15 15h2.5A3.5 3.5 0 0 0 21 11.5C21 7 17 3 12 3zM7.5 12h.01M9.5 7.5h.01M14.5 7.5h.01",
+    limites: "M5 19a9 9 0 1 1 14 0M12 14l4-4", barras: "M4 7h16M4 12h11M4 17h7", fijos: "M4 12a8 8 0 0 1 14-5.3V4m0 3h-3M20 12a8 8 0 0 1-14 5.3V20m0-3h3", resumen: "M7 3v3M17 3v3M4 8h16M5 5h14v15H5zM9 14l2 2 4-4",
+    enlace: "M10 14l4-4M8.5 11.5l-2 2a3.5 3.5 0 0 0 5 5l2-2M15.5 12.5l2-2a3.5 3.5 0 0 0-5-5l-2 2", empezar: "M12 20v-9M12 11c0-4 3-6 7-6 0 4-3 6-7 6zM12 14c0-3-2-5-6-5 0 3 2 5 6 5z",
+    seguir: "M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z", preguntas: "M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4", pausa: "M9 6v12M15 6v12",
+    compartir: "M12 15V4M8 8l4-4 4 4M6 12v8h12v-8", copia: "M9 9h11v11H9zM5 15H4V4h11v1", actualizar: "M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19.5h14", ensayo: "M8 5.5v13l10.5-6.5z",
+  };
+  const [GUSTO, MES, INVERSIONES, EXCEL, PROGRAMA] = ["#7A5AE0", "#2A6BB3", "#1E7A45", "#8A6212", "#59635E"];
+  const dibujo = (d, color) => h`<i class="ico" style="background:${color}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg></i>`;
+  const dentro = (ico, texto, detalle) => h`${ico}<span>${texto}<small>${detalle}</small></span><span class="ir">›</span>`;
+  const enlace = (pide, ico, texto, detalle) => h`<a class="mov" href="#" data-pide="${pide}">${dentro(ico, texto, detalle)}</a>`;
+  const pulsa = (ir, ico, texto, detalle) => h`<button class="mov" data-ir="${ir}">${dentro(ico, texto, detalle)}</button>`;
+  const fila = (que, color, texto, detalle) => enlace(`a.abrir:${que}`, dibujo(DIBUJOS[que], color), texto, detalle);
   // La pestaña.
   function lista() {
     const a = hay();
     const { falta: faltan, hasta, ensayo } = a.cuestionario || {}; // las preguntas del principio (panel-formulario-cuestionario)
     const grupo = (titulo, filas) => h`<section class="hoja"><h2>${titulo}</h2>${filas}</section>`;
-    return h`${grupo("A tu gusto", h`<button class="mov" data-ir="e.abrir:"><span>Personalizar<small>Colores, letra, iconos y pestañas</small></span><span class="ir">›</span></button>`)}
-      ${grupo("El mes", [fila("limites", "Límites de gasto", "Lo máximo al mes en cada cosa"), fila("barras", "Barras del mes", "Qué se ve en el mes y en el widget"),
-        fila("fijos", "Gastos fijos", a.fijos.length ? `${a.fijos.length} ${a.fijos.length === 1 ? "se apunta solo" : "se apuntan solos"} cada mes` : "Los que se repiten, que se apunten solos"), fila("resumen", "Cómo fue el mes pasado", "Ahorro, límites y previsión")])}
-      ${grupo("Inversiones", empezada() ? fila("enlace", "Enlazar con la pestaña del año", "Que el año coja el total de Cartera") : fila("empezar", "Empezar con inversiones", "Fondos, ETF, acciones y lo que tengas"))}
-      ${grupo("Tu Excel", [faltan ? enlace("c.abrir", "Poner tus cifras", "Unas preguntas y tu Excel se rellena solo") : hasta ? enlace("c.abrir", "Repetir las preguntas", `Para corregir tus cifras. Hasta el ${dia(hasta)}`) : "", fila("pausa", a.pausa ? "En pausa" : "Pausar", a.pausa ? `Desde ${a.pausa}. Toca para reanudar o cambiar de Excel` : "Para cambiar tu Excel por otro"),
-        a.dueno ? fila("compartir", "Compartir", "Un enlace para otra persona") : "", fila("copia", "Copia de seguridad", a.copia ? `Última, el ${dia(a.copia)}` : "Una cada semana en tu OneDrive")])}
-      ${grupo("Este programa", [fila("actualizar", "Buscar una versión nueva", `Tienes la ${a.version}`), ensayo ? enlace("c.ensayo", "Ensayar las preguntas del principio", "Las de quien empieza de cero. No toca tu Excel") : ""])}
-      ${fuera().length ? grupo("Fuera de la barra", fuera().map(([c, t]) => h`<button class="mov" data-ir="pestana:${c}"><span>${t}</span><span class="ir">›</span></button>`)) : ""}<p class="q" style="margin:0 14px">Para salir, desliza hacia arriba. Para volver a Scriptable, toca la X dos veces seguidas.</p>`;
+    return h`${grupo("A tu gusto", pulsa("e.abrir:", dibujo(DIBUJOS.personalizar, GUSTO), "Personalizar", "Colores, letra, iconos y pestañas"))}
+      ${grupo("El mes", [fila("limites", MES, "Límites de gasto", "Lo máximo al mes en cada cosa"), fila("barras", MES, "Barras del mes", "Qué se ve en el mes y en el widget"),
+        fila("fijos", MES, "Gastos fijos", a.fijos.length ? `${a.fijos.length} ${a.fijos.length === 1 ? "se apunta solo" : "se apuntan solos"} cada mes` : "Los que se repiten, que se apunten solos"), fila("resumen", MES, "Cómo fue el mes pasado", "Ahorro, límites y previsión")])}
+      ${grupo("Inversiones", [empezada() ? fila("enlace", INVERSIONES, "Enlazar con la pestaña del año", "Que el año coja el total de Cartera") : fila("empezar", INVERSIONES, "Empezar con inversiones", "Fondos, ETF, acciones y lo que tengas"), pulsa("s.buscar:", dibujo(DIBUJOS.seguir, INVERSIONES), "Seguir precios", "Cripto, ETF y acciones, sin tenerlas")])}
+      ${grupo("Tu Excel", [faltan ? enlace("c.abrir", dibujo(DIBUJOS.preguntas, EXCEL), "Poner tus cifras", "Unas preguntas y tu Excel se rellena solo") : hasta ? enlace("c.abrir", dibujo(DIBUJOS.preguntas, EXCEL), "Repetir las preguntas", `Para corregir tus cifras. Hasta el ${dia(hasta)}`) : "", fila("pausa", EXCEL, a.pausa ? "En pausa" : "Pausar", a.pausa ? `Desde ${a.pausa}. Toca para reanudar o cambiar de Excel` : "Para cambiar tu Excel por otro"),
+        a.dueno ? fila("compartir", EXCEL, "Compartir", "Un enlace para otra persona") : "", fila("copia", EXCEL, "Copia de seguridad", a.copia ? `Última, el ${dia(a.copia)}` : "Una cada semana en tu OneDrive")])}
+      ${grupo("Este programa", [fila("actualizar", PROGRAMA, "Buscar una versión nueva", `Tienes la ${a.version}`), ensayo ? enlace("c.ensayo", dibujo(DIBUJOS.ensayo, PROGRAMA), "Ensayar las preguntas del principio", "Las de quien empieza de cero. No toca tu Excel") : ""])}
+      ${fuera().length ? grupo("Fuera de la barra", fuera().map(([c, t, d]) => h`<button class="mov" data-ir="pestana:${c}">${dibujo(d, PROGRAMA)}<span>${t}</span><span class="ir">›</span></button>`)) : ""}<p class="q" style="margin:0 14px">Para salir, desliza hacia arriba. Para volver a Scriptable, toca la X dos veces seguidas.</p>`;
   }
 
   // ---- Pantallas
@@ -180,4 +192,6 @@ function ajustes({ h, justo, hay, poner, pintar, dia, fijo, empezada, fuera }) {
 
   return { abierto: () => !!f, escribiendo: () => !!f, ver, lista, decir: () => (dicho ? h`<div class="aviso ${dicho.mal ? "fallo" : "hecho"}" role="status">${dicho.texto}</div>` : ""), olvidar: () => { dicho = null; }, tocar: (que, v) => { if (TOCAR[que] && f) TOCAR[que](v); }, escribir, pedir, contestado, abrir };
 }
-module.exports = { ajustes };
+const ESTILO = `.mov:has(.ico){gap:12px;padding:6px 0}.mov .ico{flex:none;display:flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:calc(var(--radio2) - 5px);color:#fff}.mov .ico svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}.mov>.ico+span{flex:1;min-width:0}
+`;
+module.exports = { ajustes, ESTILO };
