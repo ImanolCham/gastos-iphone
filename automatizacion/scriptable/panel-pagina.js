@@ -9,6 +9,8 @@ const FQ = typeof importModule === "function" ? importModule("panel-buscar") : r
 const FA = typeof importModule === "function" ? importModule("panel-formulario-ajustes") : require("./panel-formulario-ajustes.js");
 const FC = typeof importModule === "function" ? importModule("panel-formulario-cuestionario") : require("./panel-formulario-cuestionario.js");
 const FE = typeof importModule === "function" ? importModule("panel-formulario-estilo") : require("./panel-formulario-estilo.js");
+const IN = typeof importModule === "function" ? importModule("panel-inicio") : require("./panel-inicio.js");
+const ED = typeof importModule === "function" ? importModule("panel-editor") : require("./panel-editor.js");
 
 const ESTILO = `
 :root{--fondo:#F1F4F2;--hoja:#fff;--tinta:#18201C;--tenue:#59635E;--linea:#DCE2DF;--pista:#E6EBE8;--verde:#3FA56B;--rojo:#C8402F;--azul:#3B82D0;--accion:#2F72BC;--apagado:#C3CCC7;--gris:#7D8882;--bien:#1E7A45;--mal:#B5341F;--aviso:rgba(208,138,30,.2);--mancha:196,58,58;--elegida:#fff;--sobre:#fff;--tope:var(--azul);--holgado:#2E8B57;--justo:#D08A1E;--pasado:#C0392B;--peligro:#C8402F;--quitar:var(--mal);--letra:-apple-system,system-ui,sans-serif;--radio:18px;--radio2:14px;--k:1;color-scheme:light dark}
@@ -49,10 +51,10 @@ nav{font-family:-apple-system,system-ui,sans-serif}header,nav,.cal,.mapa{--k:1}
 `;
 
 // Se ejecuta dentro de la página: no puede usar nada de fuera, solo lo que recibe y las funciones de gastos-lib.
-function pagina(datos, estado, otras, enCola, guardado, { formulario, inversiones, botes, patrimonio, ajustes, buscador, cuestionario, personalizar }) {
-  const ABAJO = { mes: "Mes", anio: "Año", botes: "Botes", inversiones: "Inversiones", patrimonio: "Patrimonio", ajustes: "Ajustes" };
+function pagina(datos, estado, otras, enCola, guardado, { formulario, inversiones, botes, patrimonio, ajustes, buscador, cuestionario, personalizar, inicio, editor }) {
+  const ABAJO = { inicio: "Inicio", mes: "Mes", anio: "Año", botes: "Botes", inversiones: "Inversiones", patrimonio: "Patrimonio", ajustes: "Ajustes" };
   const CORTOS = { inversiones: "Invertir" }; // abajo, los seis a la misma distancia sin que se toquen los nombres
-  const ICONOS = { mes: "M4 6.5h16v13H4zM4 10.5h16M8 4v4M16 4v4", anio: "M5 20v-7M12 20V5M19 20v-10", botes: "M7 4h10M8 4v3c-2 1-3 2.5-3 4.5V18a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6.5c0-2-1-3.5-3-4.5V4M5 13h14", inversiones: "M4 17l5-5 4 3 7-8M15 7h5v5", patrimonio: "M4 11.5l8-7 8 7M6.5 9.5V20h11V9.5M10 20v-5.5h4V20", ajustes: "M4 7.5h9M18 7.5h2M4 16.5h2M11 16.5h9M15.5 5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 0 0 0-5M8.5 14a2.5 2.5 0 1 0 0 5a2.5 2.5 0 0 0 0-5" };
+  const ICONOS = { inicio: "M4.5 4.5h6v6h-6zM13.5 4.5h6v6h-6zM4.5 13.5h6v6h-6zM13.5 13.5h6v6h-6z", mes: "M4 6.5h16v13H4zM4 10.5h16M8 4v4M16 4v4", anio: "M5 20v-7M12 20V5M19 20v-10", botes: "M7 4h10M8 4v3c-2 1-3 2.5-3 4.5V18a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6.5c0-2-1-3.5-3-4.5V4M5 13h14", inversiones: "M4 17l5-5 4 3 7-8M15 7h5v5", patrimonio: "M4 11.5l8-7 8 7M6.5 9.5V20h11V9.5M10 20v-5.5h4V20", ajustes: "M4 7.5h9M18 7.5h2M4 16.5h2M11 16.5h9M15.5 5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 0 0 0-5M8.5 14a2.5 2.5 0 1 0 0 5a2.5 2.5 0 0 0 0-5" };
   const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
   const SEMANA = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"];
   // Cómo lo quiere quien lo mira (panel-estilo.js). Lo pintado sale de est(); los colores y la letra, de su hoja de estilo.
@@ -230,6 +232,7 @@ function pagina(datos, estado, otras, enCola, guardado, { formulario, inversione
     };
     return { m, fin, pasado, hasta, max, delDia, pasada, orden, lee, contra, dif };
   }
+  const comparado = ({ m, contra, dif }) => (contra && m.barras.some((b) => Math.round(dif(b) || 0)) ? h`<p class="q" style="margin:-6px 0 10px">▲ ▼ más o menos ${contra.largo} a estas alturas</p>` : "");
   const PIEZAS = {};
   PIEZAS.mes = {
     cifras: ({ m }) => h`<div class="cifras"><div><small>Gastos</small><b class="mal">${euros(m.gastos)}</b></div><div><small>Ingresos</small><b class="bien">${euros(m.ingresos)}</b></div>
@@ -237,7 +240,7 @@ function pagina(datos, estado, otras, enCola, guardado, { formulario, inversione
     ritmo: ({ m, fin, pasado, hasta, lee, contra }) => (!fin ? "" : h`${lineas("ritmo", { series: [...(pasado ? [{ color: "gris", valores: pasado.slice(0, m.dias.length) }] : []), { color: "rojo", valores: fin }], tope: m.tope, lee, cero: true,
           abajo: [[0, "1"], ...(hasta > 16 ? [[14, "15"]] : []), ...(hasta > 1 ? [[hasta - 1, String(hasta)]] : [])] })}
           ${leyenda([["rojo", "este mes"], ...(pasado ? [["gris", contra.ley]] : []), ...(m.tope > 0 ? [["tope", `tope para ahorrar: ${euros(m.tope)}`]] : [])])}`),
-    categorias: ({ m, orden, pasada, contra, dif }) => h`<section class="hoja"><h2>En qué se ha ido</h2>${contra && m.barras.some((b) => Math.round(dif(b) || 0)) ? h`<p class="q" style="margin:-6px 0 10px">▲ ▼ más o menos ${contra.largo} a estas alturas</p>` : ""}${[["Pasadas del límite", pasada], ["Dentro del límite", (b) => !pasada(b)]].map(([t, si]) => { const suyas = orden.filter(si); return suyas.length ? h`<h3>${t}</h3>${suyas.map((b) => barra(b, m, dif(b)))}` : ""; })}
+    categorias: ({ m, orden, pasada, contra, dif }) => h`<section class="hoja"><h2>En qué se ha ido</h2>${comparado({ m, contra, dif })}${[["Pasadas del límite", pasada], ["Dentro del límite", (b) => !pasada(b)]].map(([t, si]) => { const suyas = orden.filter(si); return suyas.length ? h`<h3>${t}</h3>${suyas.map((b) => barra(b, m, dif(b)))}` : ""; })}
         ${m.demas.length ? barra({ etiqueta: "Lo demás", categorias: [], gastado: m.demas.reduce((s, x) => s + x.importe, 0), limite: null, lineas: m.demas }, m) : ""}</section>`,
     dias: ({ m, max, delDia }) => (m.dias ? h`<section class="hoja"><h2>Día a día</h2><div class="cal">${["L", "M", "X", "J", "V", "S", "D"].map((d) => h`<small>${d}</small>`)}${Array(m.hueco).fill(h`<span></span>`)}
         ${m.dias.map((v, i) => h`<button class="dia ${m.hoy && i + 1 > m.hoy ? "no" : ""} ${estado.dia === i + 1 ? "sel" : ""}" data-ir="dia:${i + 1}" style="background:rgba(var(--mancha),${v > 0 ? (0.12 + 0.6 * Math.sqrt(v / max)).toFixed(2) : 0.04})" aria-label="Día ${i + 1}: ${enLista(v)}"><i>${i + 1}</i>${tapado() ? "" : Math.abs(v) > 0.5 ? corto(v) : m.movimientos.some((x) => x.dia === i + 1) ? "•" : ""}</button>`)}</div>
@@ -307,8 +310,14 @@ function pagina(datos, estado, otras, enCola, guardado, { formulario, inversione
     return lineas(id, { cero, series: [{ color: "azul", valores: puntos.map((p) => p.total), desde: Math.max(0, hoy) }], abajo: anios, lee });
   }
 
+  // ---- Las fotos de los botes: las manda el script al abrir, de una en una. Van por el id del bote o, si no tiene, por su nombre.
+  const lasFotos = {};
+  const claveDeBote = (b) => b.id || b.suNombre || b.nombre; // en «Juntos», el nombre lleva detrás de quién es
+  const fotoDe = (b) => { const f = lasFotos[claveDeBote(b)]; return f ? h`<img class="foto" src="${f}" alt="">` : ""; };
+  const ponerFotos = (x) => { for (const [clave, f] of Object.entries(x)) if (f) lasFotos[clave] = f; else delete lasFotos[clave]; };
+
   function verBotes() {
-    return h`${personas()}${datos.botes.botes.map((b, i) => { const p = b.puntos[Math.max(0, b.hoy)]; const antes = b.puntos[b.hoy - 1]; return h`<section class="hoja"><h2>${elegido(b.nombre) ? cuadrito(b.nombre) : ""}${b.nombre}</h2><div class="gr">${euros(p.total)}</div><small style="margin-bottom:10px">al acabar ${de(p.mes)}${antes ? ` · ${signo(p.total - antes.total)} este mes` : ""}</small>${b.puntos.some((x) => x.total !== p.total) ? previsto(`bote${i}`, b, true) : ""}${bote.acciones(b)}</section>`; })}${bote.pie()}
+    return h`${personas()}${datos.botes.botes.map((b, i) => { const p = b.puntos[Math.max(0, b.hoy)]; const antes = b.puntos[b.hoy - 1]; return h`<section class="hoja">${fotoDe(b)}<h2>${elegido(b.nombre) ? cuadrito(b.nombre) : ""}${b.nombre}</h2><div class="gr">${euros(p.total)}</div><small style="margin-bottom:10px">al acabar ${de(p.mes)}${antes ? ` · ${signo(p.total - antes.total)} este mes` : ""}</small>${b.puntos.some((x) => x.total !== p.total) ? previsto(`bote${i}`, b, true) : ""}${bote.acciones(b)}</section>`; })}${bote.pie()}
       ${datos.botes.botes.length ? h`<p class="q" style="margin:0 14px">${datos.botes.cuenta === false ? "" : "Lo que aportas cuenta como gasto ese mes: ya no está en tu dinero total. "}Discontinua: lo que se prevé.</p>` : ""}`;
   }
 
@@ -339,7 +348,7 @@ function pagina(datos, estado, otras, enCola, guardado, { formulario, inversione
   };
 
   // ---- Pintar y tocar
-  per = personalizar({ h, datos: () => datos, E, guardado, vestir: () => vestir(), pintar: () => pintar(), icono, alMes: () => { estado.pestana = "mes"; delete estado.buscar; } });
+  per = personalizar({ h, datos: () => datos, E, guardado, vestir: () => vestir(), pintar: () => pintar(), icono, alMes: (donde) => { estado.pestana = donde; delete estado.buscar; }, lasFotos, claveDeBote, editor, dibujar: (r) => ini.dibujado(r) });
   const form = formulario({ h, justo, icono, est, datos: () => datos, pintar: () => pintar(), linea: (id, p) => h`<button class="mov" data-ir="editar:${id}"><span>${p.comercio}<small>${dia(p.fecha)}</small></span><b>${p.importe === null ? "¿importe?" : p.moneda === "EUR" ? enLista(p.importe) : `${formatoNumero(p.importe, 2)} ${p.moneda}`}</b><span class="ir">›</span></button>` });
   let elPaso = ""; // por dónde va lo que tarda
   const cola = (nueva) => (nueva ? (enCola = nueva) : enCola);
@@ -348,17 +357,20 @@ function pagina(datos, estado, otras, enCola, guardado, { formulario, inversione
   const bote = botes({ h, justo, enLista, datos: () => datos, deQuien, pintar: () => pintar(), dia, de, cola, viaje: (mas) => form.abrir(null, Object.assign({ categoria: (datos.apuntar || {}).deViajes || "Viajes" }, mas)) });
   const pat = patrimonio({ h, justo, euros, datos: () => datos, personas, pintar: () => pintar(), dia, de, cola, estado, lineas, est });
   PIEZAS.patrimonio = pat.piezas;
-  const aj = ajustes({ h, justo, fuera: () => Object.keys(ABAJO).filter((c) => datos[c] && !est().pestanas.includes(c)).map((c) => [c, ABAJO[c]]), hay: () => losAjustes, poner: (a) => { losAjustes = a; }, pintar: () => pintar(), dia, fijo: (x) => form.abrirFijo(x), empezada: () => !!datos.inversiones });
+  const aj = ajustes({ h, justo, fuera: () => Object.keys(ABAJO).filter((c) => hay(c) && !est().pestanas.includes(c)).map((c) => [c, ABAJO[c]]), hay: () => losAjustes, poner: (a) => { losAjustes = a; }, pintar: () => pintar(), dia, fijo: (x) => form.abrirFijo(x), empezada: () => !!datos.inversiones });
   const preg = cuestionario({ h, justo, hay: () => losAjustes, pintar: () => pintar(), cola, de, alMes: () => { estado.pestana = "mes"; }, empezada: () => !!datos.inversiones });
   const busca = buscador({ h, justo: enLista, cubrir, datos: () => datos, pintar: () => pintar(), movimiento, de, estado });
+  const ini = inicio({ h, form, justo, enLista, de, datos: () => datos, ajustes: () => losAjustes, E, est, piezas: { delMes, mes: PIEZAS.mes, barra, comparado }, euros, signo, dia, movimiento, cuadrito, elegido, fotoDe, cubrir,
+    alA: (c, mas) => { IR.pestana(c); if (mas) Object.assign(estado, { mes: datos.mes.meses[datos.mes.meses.length - 1].mes }, mas); pintar(); } });
+  const hay = (c) => (c === "inicio" ? ini.hay() : !!datos[c]); // Inicio no tiene datos suyos
   const FORMAS = [form, inv, bote, pat, aj, preg, per];
   const abierta = () => FORMAS.find((x) => x.abierto());
   // Lo que aún no está en el Excel y lo que no ha valido.
   const enCamino = () => enCola.map((x) => (x.fallo ? h`<button class="aviso fallo" data-ir="${{ bote: "b", patrimonio: "p", cuestionario: "c" }[x.pedido.de] || "i"}.cola:${x.clave}">Sin apuntar: ${x.pedido.texto}<small style="color:inherit">${x.fallo} Toca para arreglarlo ›</small></button>`
     : h`<div class="aviso" role="status">${x.pedido.texto}<small>${x.espera ? `Aún no está en tu Excel. ${x.espera}` : h`<span id="paso">${elPaso || "Guardando en tu Excel…"}</span>`}</small></div>`));
   let visto = false; // lo último que se ha apuntado se dice hasta que se toca otra cosa
-  const hecho = () => (datos.hecho && !visto ? h`<div class="aviso hecho" role="status">${datos.hecho.texto}<small>${datos.hecho.detalle ? datos.hecho.detalle : datos.hecho.enExcel ? "Ya está en tu Excel" : datos.leyendo ? "Enviando a tu Excel…" : datos.esperan ? "Se enviará al Excel más tarde" : "Ya está en tu Excel"}</small></div>` : "");
-  const VER = { mes: verMes, anio: verAnio, botes: verBotes, inversiones: verInversiones, patrimonio: pat.lista, ajustes: aj.lista };
+  const hecho = () => (datos.hecho && !visto ? h`<div class="aviso hecho" role="status">${datos.hecho.texto}<small>${datos.hecho.detalle ? datos.hecho.detalle : datos.hecho.enExcel ? "Ya está en tu Excel" : datos.leyendo ? "Enviando a tu Excel…" : datos.esperan ? "Se enviará al Excel más tarde" : "Ya está en tu Excel"}</small>${ini.deshacer(datos.hecho)}</div>` : "");
+  const VER = { inicio: () => h`${personas()}${ini.ver()}`, mes: verMes, anio: verAnio, botes: verBotes, inversiones: verInversiones, patrimonio: pat.lista, ajustes: aj.lista };
   const EN_AJUSTES = { "Gastos-Pausa": "pausa", "Gastos-Actualizar": "actualizar" };
   const avisar = (a) => (a.lista ? h`<button class="aviso" data-ir="revisar:">${a.texto}</button>` : EN_AJUSTES[a.script] ? h`<a class="aviso" href="#" data-pide="a.abrir:${EN_AJUSTES[a.script]}">${a.texto}</a>` : h`<a class="aviso" ${a.script ? h`href="${abrir(a.script)}"` : ""}>${a.texto}</a>`);
   let porEditar = null; // el gasto de un aviso, si aún no se ha leído
@@ -368,7 +380,8 @@ function pagina(datos, estado, otras, enCola, guardado, { formulario, inversione
     // Con las flechas no cabe el día y la hora; y con el ojo además, ni la hora.
     const laHora = (x) => (estado.pestana !== "mes" ? x : est().tapar === "no" ? x.replace(/^(\d+\/\d+) .*/, "$1") : "");
     const leyendo = datos.leyendo || esperando();
-    return h`<a class="hora ${leyendo ? "leyendo" : ""}" href="gastos-panel://leer/${elegida}" aria-label="${leyendo ? "Leyendo tu Excel" : "Actualizar"}"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.6-5.9M20 3.5V8h-4.5"/></svg>${laHora(((estado.pestana === "ajustes" ? datos.mes : datos[estado.pestana]) || {}).hora || "")}</span></a>`;
+    const suya = estado.pestana === "ajustes" || estado.pestana === "inicio" ? datos.mes : datos[estado.pestana];
+    return h`<a class="hora ${leyendo ? "leyendo" : ""}" href="gastos-panel://leer/${elegida}" aria-label="${leyendo ? "Leyendo tu Excel" : "Actualizar"}"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.6-5.9M20 3.5V8h-4.5"/></svg>${laHora((suya || {}).hora || "")}</span></a>`;
   }
   let pintada = null; // la pestaña que se ve
   let porLlegar = {}; // la pestaña y el mes en que se estaba, si sus datos aún se están leyendo: al llegar se vuelve ahí
@@ -392,18 +405,19 @@ function pagina(datos, estado, otras, enCola, guardado, { formulario, inversione
       if (datos.leyendo && estado[campo]) porLlegar[campo] = estado[campo];
       estado[campo] = otra;
     };
-    aFalta("pestana", datos[estado.pestana], "mes");
+    aFalta("pestana", hay(estado.pestana), "mes");
     aFalta("mes", meses.some((m) => m.mes === estado.mes), meses[meses.length - 1].mes);
     const k = meses.findIndex((m) => m.mes === estado.mes);
-    const avisos = datos.avisos[estado.pestana] || [];
-    const titulo = estado.pestana === "mes" ? de(estado.mes) : ABAJO[estado.pestana];
+    const enInicio = estado.pestana === "inicio"; // siempre con el mes en curso: sus avisos y sus preguntas son los de Mes
+    const avisos = datos.avisos[enInicio ? "mes" : estado.pestana] || [];
+    const titulo = estado.pestana === "mes" ? de(estado.mes) : (enInicio && est().saludo) || ABAJO[estado.pestana];
     const enBusca = estado.pestana === "mes" && busca.abierto();
     const sinGuardar = per.barra();
     document.body.innerHTML = cubrir(h`<header>${enBusca ? h`<button class="paso" data-ir="q.cerrar:" aria-label="Volver al mes">‹</button><h1>Buscar</h1>` : h`${estado.pestana === "mes" ? h`<button class="paso" data-ir="paso:-1" ${k > 0 ? "" : "disabled"} aria-label="Mes anterior">‹</button>` : ""}
-        <h1 style="${estado.pestana === "mes" ? "text-align:center" : ""}">${titulo.charAt(0).toUpperCase() + titulo.slice(1)}</h1>${estado.pestana === "mes" ? h`<button class="paso" data-ir="paso:1" ${k < meses.length - 1 ? "" : "disabled"} aria-label="Mes siguiente">›</button>` : ""}`}
+        <h1 ${enInicio ? h`class="saludo"` : ""} style="${estado.pestana === "mes" ? "text-align:center" : ""}">${titulo.charAt(0).toUpperCase() + titulo.slice(1)}</h1>${estado.pestana === "mes" ? h`<button class="paso" data-ir="paso:1" ${k < meses.length - 1 ? "" : "disabled"} aria-label="Mes siguiente">›</button>` : ""}`}
         ${ojo()}${reloj()}${estado.pestana === "inversiones" ? (datos.modo === "juntos" ? "" : h`<button class="mas" data-ir="i.nuevo:" aria-label="Apuntar una inversión"></button>`) : estado.pestana === "botes" && bote.hay() ? h`<button class="mas" data-ir="b.nuevo:" aria-label="Gastar, aportar o crear un bote"></button>` : estado.pestana === "patrimonio" ? (pat.puede() ? h`<button class="mas" data-ir="p.nuevo:" aria-label="Añadir algo a tu patrimonio"></button>` : "") : estado.pestana !== "ajustes" && datos.apuntar ? h`<button class="mas" data-ir="apuntar:" aria-label="Apuntar un gasto"></button>` : ""}</header>
-      <main>${hecho()}${aj.decir()}${per.decir()}${buscando()}${enCamino()}${enBusca ? h`${personas()}${busca.ver()}` : h`${estado.pestana === "mes" ? preg.enElMes() : ""}${avisos.map(avisar)}${VER[estado.pestana]()}`}</main>${sinGuardar || (datos.deAntes ? h`<div class="deantes" role="status">Actualizando las cifras…</div>` : "")}
-      <nav>${est().pestanas.filter((c) => datos[c]).map((c) => h`<button data-ir="pestana:${c}" class="${c === estado.pestana ? "si" : ""}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONOS[c]}"/></svg>${CORTOS[c] || ABAJO[c]}</button>`)}</nav>`.html);
+      <main>${hecho()}${visto ? "" : ini.decir()}${aj.decir()}${per.decir()}${buscando()}${enCamino()}${enBusca ? h`${personas()}${busca.ver()}` : h`${estado.pestana === "mes" || enInicio ? preg.enElMes() : ""}${avisos.map(avisar)}${VER[estado.pestana]()}`}</main>${sinGuardar || (datos.deAntes ? h`<div class="deantes" role="status">Actualizando las cifras…</div>` : "")}
+      <nav>${est().pestanas.filter(hay).map((c) => h`<button data-ir="pestana:${c}" class="${c === estado.pestana ? "si" : ""}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONOS[c]}"/></svg>${CORTOS[c] || ABAJO[c]}</button>`)}</nav>`.html);
     window.scrollTo(0, y);
     if (estado.pestana === pintada) tiras().forEach((t, i) => { t.scrollLeft = corridas[i] || 0; });
     pintada = estado.pestana;
@@ -411,13 +425,14 @@ function pagina(datos, estado, otras, enCola, guardado, { formulario, inversione
 
   const alternar = (campo, v) => { estado[campo] = estado[campo] === v ? null : v; };
   const IR = {
-    pestana: (v) => { estado.pestana = v; delete estado.buscar; window.scrollTo(0, 0); },
+    // Lo abierto en Inicio no sigue abierto en Mes, ni al revés.
+    pestana: (v) => { if (v === "inicio" || estado.pestana === "inicio") Object.assign(estado, { dia: null, abierta: null }); estado.pestana = v; delete estado.buscar; window.scrollTo(0, 0); },
     paso: (v) => { const { meses } = datos.mes; const k = meses.findIndex((m) => m.mes === estado.mes) + Number(v); if (meses[k]) Object.assign(estado, { mes: meses[k].mes, dia: null }); },
     mes: (v) => { Object.assign(estado, { pestana: "mes", mes: v, dia: null, abierta: null }); window.scrollTo(0, 0); },
     abierta: (v) => alternar("abierta", v), dia: (v) => alternar("dia", Number(v)), vista: (v) => { Object.assign(estado, { vista: v, celda: null }); },
     celda: (v) => { estado.celda = v.split(".").map(Number); }, ojo: () => { estado.tapado = !tapado(); }, tramo: (v) => { estado.tramo = v; }, hasta: (v) => { estado.hasta = v; },
   };
-  const SUYAS = { "i.": inv, "b.": bote, "p.": pat, "a.": aj, "c.": preg, "e.": per, "q.": busca }; // de quién es cada toque y cada campo; los demás, del formulario de gastos o de la página
+  const SUYAS = { "i.": inv, "b.": bote, "p.": pat, "a.": aj, "c.": preg, "e.": per, "q.": busca, "n.": ini }; // de quién es cada toque y cada campo; los demás, del formulario de gastos o de la página
   // Guardar es un enlace que solo entiende el script (Gastos-Panel); la página no sale de aquí.
   function pedir(e) {
     const b = e.target.closest("[data-pide]");
@@ -429,6 +444,7 @@ function pagina(datos, estado, otras, enCola, guardado, { formulario, inversione
     else e.preventDefault();
   }
   const alEscribir = (e) => {
+    if (e.target.dataset && e.target.dataset.foto !== undefined) { if (e.type === "change") per.foto(e.target.files && e.target.files[0]); return; }
     const campo = e.target.dataset && e.target.dataset.campo;
     const suya = campo && SUYAS[campo.slice(0, 2)];
     if (suya) suya.escribir(campo.slice(2), e.target.value);
@@ -440,6 +456,8 @@ function pagina(datos, estado, otras, enCola, guardado, { formulario, inversione
   document.addEventListener("keydown", (e) => { if (e.key === "Enter" && (busca.escribiendo() || preg.abierto())) e.target.blur(); }); // cierra el teclado y deja ver lo encontrado, o el botón de seguir
   function poner(nuevos) {
     if (nuevos.modo !== datos.modo) estado.celda = null; // en la otra persona, esa fila del mapa puede ser otra categoría
+    // Lo apuntado con un botón sigue dicho, con su «Deshacer», hasta que se toque otra cosa.
+    if (!nuevos.hecho && datos.hecho && !visto && ini.esMio(datos.hecho.n)) nuevos = Object.assign({}, nuevos, { hecho: datos.hecho });
     datos = nuevos;
   }
   // Lo recordado. Si no está al día, el script está leyendo lo nuevo: sin los avisos de entonces, que puede que ya no valgan.
@@ -482,8 +500,11 @@ function pagina(datos, estado, otras, enCola, guardado, { formulario, inversione
     svg.querySelector(".marca").innerHTML = g.marca(i);
     document.getElementById(`l-${svg.dataset.grafica}`).innerHTML = cubrir(valor(g.lee(i)));
   };
-  document.addEventListener("pointerdown", leer);
-  document.addEventListener("pointermove", leer);
+  // El mismo dedo que lee una gráfica arrastra un recuadro al cambiar el Inicio.
+  document.addEventListener("pointerdown", (e) => { per.coger(e); leer(e); });
+  document.addEventListener("pointermove", (e) => { per.llevar(e); leer(e); });
+  document.addEventListener("pointerup", (e) => per.soltar(e));
+  document.addEventListener("pointercancel", () => per.dejar());
   const escribiendo = () => FORMAS.some((x) => x.escribiendo());
   // Ha llegado algo. Con un formulario abierto no se toca nada: se ve al cerrarlo. Escribiendo en el buscador, todo menos el campo.
   function alLlegar() {
@@ -495,14 +516,18 @@ function pagina(datos, estado, otras, enCola, guardado, { formulario, inversione
     if (p && !datos.deAntes) p.remove();
   }
   let dicho = null; // lo último que se ha dicho que ya está
+  // La respuesta a un botón vale aunque llegue con lo de quien ya no se mira: se dice donde se esté, con su «Deshacer».
+  const deBoton = (nuevos) => !!nuevos.hecho && ini.guardado(nuevos.hecho.n);
+  const decirDeBoton = (suHecho) => { datos = Object.assign({}, datos, { hecho: suHecho }); visto = false; alLlegar(); };
   window.recibir = (nuevos) => {
     recordar(nuevos);
-    if (nuevos.modo !== elegida) return; // ha llegado después de tocar a otra
+    const deUnBoton = deBoton(nuevos);
+    if (nuevos.modo !== elegida) { if (deUnBoton) decirDeBoton(nuevos.hecho); return; } // ha llegado después de tocar a otra
     poner(nuevos);
     const cerrado = datos.hecho && form.guardado(datos.hecho.n);
     const otraDicha = datos.hecho && datos.hecho.enExcel && datos.hecho.enExcel !== dicho;
     if (otraDicha) dicho = datos.hecho.enExcel;
-    if (cerrado || otraDicha) visto = false;
+    if (cerrado || deUnBoton || otraDicha) visto = false;
     if (porEditar && datos.formas[porEditar] && !abierta()) form.abrir(porEditar);
     if (porEditar && !datos.leyendo && !datos.formas[porEditar]) perdido = true;
     if (porEditar && (datos.formas[porEditar] || !datos.leyendo)) porEditar = null;
@@ -513,13 +538,20 @@ function pagina(datos, estado, otras, enCola, guardado, { formulario, inversione
   // Lo de otra persona, para cuando se toque. Si ya se está esperando por ella, sale.
   window.tener = (suyos) => {
     recordar(suyos);
+    if (deBoton(suyos)) decirDeBoton(suyos.hecho);
     if (suyos.modo !== elegida || !esperando()) return;
     ponerRecordada();
     alLlegar();
   };
-  window.fallo = (texto, yaCuenta) => form.fallo(texto, yaCuenta);
+  window.fallo = (texto, yaCuenta, n) => {
+    const deAqui = ini.fallo(texto, n);
+    if (deAqui === "deshacer") { visto = false; pintar(); } else if (!deAqui) form.fallo(texto, yaCuenta);
+  };
+  window.fotos = (x) => { ponerFotos(x); alLlegar(); };
+  window.laFoto = () => per.porGuardar(); // la elegida y ya reducida: el script la recoge de aquí
   window.ajuste = (r) => {
     if (r.ajustes) losAjustes = r.ajustes;
+    if (r.fotos) ponerFotos(r.fotos);
     if (preg.contestado(r) || per.contestado(r)) return;
     aj.contestado(r);
     if (r.inversiones) porLlegar = { pestana: "inversiones" };
@@ -555,9 +587,9 @@ const json = (x) => JSON.stringify(x).replace(/</g, "\\u003c");
 // guardado: lo de Gastos/estilo.json, { version, estilo, antes }, o nada.
 function html(datos, estado = {}, otras = [], cola = [], guardado = null) {
   // Todas las letras crecen con --k (el tamaño que se elija).
-  const hojas = `${ESTILO}${F.ESTILO}${FQ.ESTILO}${FI.ESTILO}${FC.ESTILO}${FE.ESTILO}`.replace(/(font-size:|font:(?:\d+ )?)([\d.]+)px/g, "$1calc($2px*var(--k))");
+  const hojas = `${ESTILO}${F.ESTILO}${FQ.ESTILO}${FI.ESTILO}${FC.ESTILO}${FE.ESTILO}${IN.ESTILO}${ED.ESTILO}`.replace(/(font-size:|font:(?:\d+ )?)([\d.]+)px/g, "$1calc($2px*var(--k))");
   const suyo = limpiar(guardado && guardado.estilo);
-  return `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';script-src 'unsafe-inline'"><title>Gastos</title><style>${hojas}</style><style id="estilo">${css(suyo)}</style></head><body><script>${[lib.formatoNumero, lib.formatoCorto, lib.marcasEje, lib.etiquetasEje, lib.nivelBarra, estilos, lib.parseNumero, lib.noEsTexto, FC.losNombres, FC.sumas, FC.reparto].join("\n")}
-(${pagina})(${json(datos)}, ${json(Object.assign({ pestana: suyo.abre }, estado))}, ${json(otras)}, ${json(cola)}, ${json(guardado)}, { formulario: ${F.formulario}, inversiones: ${FI.inversiones}, botes: ${FB.botes}, patrimonio: ${FP.patrimonio}, ajustes: ${FA.ajustes}, buscador: ${FQ.buscador}, cuestionario: ${FC.cuestionario}, personalizar: ${FE.personalizar} })</script></body></html>`;
+  return `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';script-src 'unsafe-inline';img-src data:"><title>Gastos</title><style>${hojas}</style><style id="estilo">${css(suyo)}</style></head><body><script>${[lib.formatoNumero, lib.formatoCorto, lib.marcasEje, lib.etiquetasEje, lib.nivelBarra, estilos, lib.parseNumero, lib.noEsTexto, FC.losNombres, FC.sumas, FC.reparto, IN.puedesGastar, FQ.llano, IN.loPropio, ED.dondeCae, ED.reordenado].join("\n")}
+(${pagina})(${json(datos)}, ${json(Object.assign({ pestana: suyo.abre }, estado))}, ${json(otras)}, ${json(cola)}, ${json(guardado)}, { formulario: ${F.formulario}, inversiones: ${FI.inversiones}, botes: ${FB.botes}, patrimonio: ${FP.patrimonio}, ajustes: ${FA.ajustes}, buscador: ${FQ.buscador}, cuestionario: ${FC.cuestionario}, personalizar: ${FE.personalizar}, inicio: ${IN.inicio}, editor: ${ED.editor} })</script></body></html>`;
 }
 module.exports = { html, json };

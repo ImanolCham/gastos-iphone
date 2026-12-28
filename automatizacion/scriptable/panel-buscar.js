@@ -9,7 +9,12 @@ const ESTILO = `
 .buscar h3.eldia:first-child{margin-top:0}.mas-filas{width:100%;justify-content:center}
 `;
 
-// Se ejecuta dentro de la página: solo puede usar lo que recibe y parseNumero, formatoNumero (gastos-lib). Lo elegido va en estado.buscar.
+// Sin mayúsculas ni tildes, para comparar lo que se escribe. Lo usan también los recuadros propios de Inicio.
+function llano(t) {
+  return String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+}
+
+// Se ejecuta dentro de la página: solo puede usar lo que recibe, llano y parseNumero, formatoNumero (gastos-lib). Lo elegido va en estado.buscar.
 function buscador({ h, justo, cubrir, datos, pintar, movimiento, de, estado }) {
   const DE_GOLPE = 60; // filas que se pintan sin pedir más
   const CUANDO = [["1", "Este mes"], ["3", "3 meses"], ["12", "12 meses"]];
@@ -17,7 +22,6 @@ function buscador({ h, justo, cubrir, datos, pintar, movimiento, de, estado }) {
   const LUPA = h`<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L20.5 20.5"/></svg>`;
   const vacio = () => ({ texto: "", cuando: "12", cats: [], desde: "", hasta: "", quien: null, compartidos: false, sin: false, caros: false, panel: null, filas: DE_GOLPE });
   const b = () => estado.buscar;
-  const llano = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   const numero = (t) => { try { return t.trim() ? Math.abs(parseNumero(t)) : null; } catch (e) { return null; } };
   // La cifra que se ve en su fila, o null si no está en euros o no se sabe.
   const cifra = (m) => (m.total === null || m.moneda !== "EUR" ? null : m.tipo === "sin" ? m.total : m.parte);
@@ -136,4 +140,4 @@ function buscador({ h, justo, cubrir, datos, pintar, movimiento, de, estado }) {
   const conLupa = (personas) => h`<div class="conlupa">${personas}<button class="lupa ${personas ? "" : "sola"}" data-ir="q.abrir:" aria-label="Buscar gastos">${LUPA}${personas ? "" : "Buscar un gasto"}</button></div>`;
   return { abierto: () => !!b(), ver, tocar, escribir, pedir: () => null, escribiendo, refrescar, conLupa };
 }
-module.exports = { ESTILO, buscador };
+module.exports = { ESTILO, buscador, llano };

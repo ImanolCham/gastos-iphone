@@ -151,18 +151,35 @@ Sale al momento con lo último guardado y se pone al día solo. El calendario so
 
 En el panel, **Ajustes** → **Personalizar**. Cambia el tema y los colores, la letra y su tamaño, qué pestañas salen abajo y en qué orden, qué sale en cada una, si se ven los céntimos o se esconden los importes, y el icono de cada categoría. Los widgets no cambian.
 
-Lo ves al momento. Para quedártelo, toca **Guardar**; si no, **Dejarlo**. **Volver a como estaba** deshace el último guardado.
+Lo ves al momento. Para quedártelo, toca **Guardar**; si no, **Cancelar** (o **Dejarlo**, si estás viendo cómo queda). **Volver a como estaba** deshace el último guardado.
 
 **Pedírselo a tu IA** (Claude, ChatGPT o la que uses):
 
 1. En **Personalizar**, toca **Pedírselo a tu IA** y, si quieres, escribe cómo la quieres.
-2. Toca **Copiar para tu IA**. Lleva los nombres de tus categorías y tus botes; no lleva cifras, sitios ni gastos.
+2. Toca **Copiar para tu IA**. Lleva los nombres de tus categorías, botes, botones y recuadros; no lleva cifras, gastos, fotos ni los sitios que tengas guardados.
 3. Abre tu IA, pega el texto y envíalo.
 4. Copia su respuesta entera.
 5. Vuelve a esa pantalla y toca **Pegar su respuesta**. El iPhone puede pedirte permiso para pegar: acéptalo.
 6. Mira lo que cambia, toca **Ver cómo queda** y, si te gusta, **Guardar**.
 
 Para que otra persona la tenga como tú, toca **Pasar tu estilo a otra persona** y mándaselo; ella usa **Pegar un estilo**.
+
+**Una foto en cada bote:** en **Personalizar** → **Iconos y categorías**, toca el bote, **Elegir una foto** y **Usar esta foto**. Sale en Botes y en Inicio, y se guarda con Scriptable, en tu iCloud: no va al Excel ni a nadie.
+
+### Tu Inicio
+
+Una pestaña más, la primera, con lo que quieras ver nada más abrir. No viene puesta. Se monta en **Ajustes** → **Personalizar**, de cualquiera de estas maneras, y al final toca **Guardar**:
+
+- **Ya hecho:** toca **Sencillo** (letra grande y lo justo) o **Completo** (de todo).
+- **A mano:** toca **Tu Inicio** → **Montar mi Inicio**. Sale uno propuesto con lo tuyo y lo cambias viéndolo: **✕** quita un recuadro, por **≡** lo arrastras con el dedo, **↔** lo pone estrecho o ancho y, al tocarlo, salen sus opciones. Con **Añadir un recuadro** ves cómo queda cada uno antes de ponerlo. Después, desde el propio Inicio, **Cambiar tu Inicio**.
+- **Con tu IA:** como arriba, contándole qué quieres ver.
+
+Qué puedes poner:
+
+- **Hoy puedes gastar:** lo que aún puedes gastar sin dejar de ahorrar tu objetivo, repartido entre los días que quedan. Cuenta los gastos fijos que faltan y descuenta entero lo de hoy.
+- **Lo de las otras pestañas:** las cifras y gráficas del mes, una categoría, un bote, el dinero total, las inversiones, el patrimonio y lo último apuntado.
+- **Apuntar de un toque:** botones como «Café» o «Gasolina». Con importe, al tocarlo se apunta ya, y sale **Deshacer** por si te equivocas. Sin importe, se abre para escribirlo.
+- **Uno tuyo:** eliges categorías o sitios (por ejemplo, tus cafeterías) y cómo verlo: la cifra, los últimos meses, la lista o una barra con un límite.
 
 ### Tu primer bote
 

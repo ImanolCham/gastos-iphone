@@ -61,6 +61,26 @@ function inversionesDe(carteras, modo, ahora) {
 
 const suma = (xs) => xs.reduce((a, b) => a + b, 0);
 
+// Las filas del Excel que salen de categorías, con lo que aún no se ha enviado: [{ categorias, importe }]. Con ellas, un recuadro propio de Inicio
+// da la misma cifra que su barra, también con lo escrito a mano. Las que una barra lee sin ser de ninguna (un Excel adaptado) van con las suyas.
+function porFilas(r) {
+  const filas = r.filas || {};
+  const lista = [];
+  for (const b of lib.BARRAS.filter((x) => x.categorias.length)) {
+    for (const k of b.filas) {
+      const nombre = lib.FILAS_RESUMEN[k].map(lib.normalizarEtiqueta).find((f) => f in filas);
+      const una = lib.CATEGORIA_DE_FILA[k];
+      lista.push({ categorias: b.filas.length > 1 && una ? [una] : b.categorias.slice(), importe: nombre ? filas[nombre] : 0 });
+    }
+  }
+  for (const [c, v] of Object.entries(r.porEnviar || {})) {
+    const f = lista.find((x) => x.categorias.includes(c));
+    if (f) f.importe += v;
+    else lista.push({ categorias: [c], importe: v });
+  }
+  return lista;
+}
+
 function mesDelPanel(mes, r, { eleccion, movs, ahora, personas, objetivo }) {
   const [a, m] = mes.split("-").map(Number);
   const dias = new Date(a, m, 0).getDate();
@@ -94,7 +114,7 @@ function mesDelPanel(mes, r, { eleccion, movs, ahora, personas, objetivo }) {
   const conDia = suma(porDia);
   return { mes, sinDatos: !!r.sinResumen && !r.pendientes, ingresos: r.ingresos || 0, gastos: r.gastos || 0, objetivo, ahorroPct: r.ingresos > 0 ? ((r.ingresos - r.gastos) / r.ingresos) * 100 : null,
     tope: (r.ingresos || 0) * (1 - objetivo / 100), hoy: mes === lib.mesDe(ahora) ? ahora.getDate() : null, hueco: (new Date(a, m - 1, 1).getDay() + 6) % 7,
-    dias: suyos.length ? porDia : null, sinDia: (r.gastos || 0) - conDia, entero: movs.some((x) => x.mes < mes || (x.mes === mes && x.dia < 5)), barras, demas, movimientos: suyos };
+    dias: suyos.length ? porDia : null, sinDia: (r.gastos || 0) - conDia, entero: movs.some((x) => x.mes < mes || (x.mes === mes && x.dia < 5)), barras, porFilas: porFilas(r), demas, movimientos: suyos };
 }
 
 function mesesDelPanel({ t, eleccion, puntos, movs, ahora, personas, objetivo }) {

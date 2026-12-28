@@ -95,7 +95,8 @@ async function preparar(pedido, p, ahora) {
   return meses > 1 ? lib.repartirEnMeses(pago, meses) : [pago];
 }
 
-// Guarda en el iPhone lo del formulario. p: el gasto de antes, tal como está ahora; null si es nuevo. Devuelve lo que se dice en la página.
+// Guarda en el iPhone lo del formulario. p: el gasto de antes, tal como está ahora; null si es nuevo. Devuelve { texto, id }: lo que se dice en
+// la página y cuál es el gasto, para poder deshacerlo.
 async function guardar(pedido, p, ahora) {
   const { otro } = perfilMod.perfil();
   const partes = pedido.eliminar ? [lib.eliminar(ui.limpiar(p))] : await preparar(pedido, p, ahora);
@@ -104,10 +105,10 @@ async function guardar(pedido, p, ahora) {
   else io.guardarPago(pago, false);
   for (const parte of partes.slice(1)) io.guardarPago(parte, false);
   if (pago.origen === "Apple Pay" && !pago.eliminado && pedido.categoria) io.guardarReglas(lib.recordarCategoria(await io.leerReglas(), pago.comercio, pago.categoria));
-  if (pago.eliminado) return `${ui.tituloGasto(pago)} · eliminado`;
+  if (pago.eliminado) return { texto: `${ui.tituloGasto(pago)} · eliminado`, id: pago.id };
   const limite = await ui.limite(pago);
   const enMeses = partes.length > 1 ? `, durante ${partes.length} meses` : "";
-  return `${lib.textoConfirmacion(pago, otro)}${enMeses}${limite ? `. ${limite}` : ""}`;
+  return { texto: `${lib.textoConfirmacion(pago, otro)}${enMeses}${limite ? `. ${limite}` : ""}`, id: pago.id };
 }
 
 // Varios de una vez. ps: los gastos tal como están ahora.

@@ -1633,7 +1633,7 @@ if (typeof Keychain !== "undefined" && Keychain.contains("gastos_config")) {
   else if (nombres) usarNombres(nombres);
 }
 
-module.exports = { FILAS_RESUMEN,
+module.exports = { FILAS_RESUMEN, CATEGORIA_DE_FILA,
   CAMPOS, CASILLA_NOMBRES, leerNombresPuestos, usarNombres, suNombre, enFila, rotuloDe, categoriaDe, categoriasDe, categoriaActual, conCategoriaActual, boteDe, boteActual, fijosActuales, barrasActuales, mismoTexto,
   usarFicha, hojaMovimientos, CONFIG_NUEVA, perfilDesde, hojaDe, modoWidget, configDesdeLibro, codificarEnlace, noEsTexto, textoCelda, conIdPropio, permiteReparto, nombreLimite, sitioDeNombre,
   VERSION, SIN_CATEGORIA, RECHAZADO, INGRESO_EXTRA, CATEGORIAS_CASA, CATEGORIAS_REPARTO, CATEGORIAS_MENU,

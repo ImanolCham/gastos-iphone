@@ -71,7 +71,7 @@ const conLoDeAntes = (b, apuntes) => ({ ...b, apuntes: b.apuntes.concat(apuntes.
 // Los de cada uno, solo para verlos: el nombre dice de quién son.
 function losDeLosDos(leidos) {
   const config = perfilMod.config();
-  return { soloVer: true, crear: "no", cuenta: true, botes: leidos.flatMap(({ botes }, i) => { const suyo = config[QUIENES[i]]; return botes.map((b) => ({ ...b, nombre: b.nombre.endsWith(` ${suyo}`) ? b.nombre : `${b.nombre} · ${suyo}` })); }) };
+  return { soloVer: true, crear: "no", cuenta: true, botes: leidos.flatMap(({ botes }, i) => { const suyo = config[QUIENES[i]]; return botes.map((b) => ({ ...b, suNombre: b.nombre, nombre: b.nombre.endsWith(` ${suyo}`) ? b.nombre : `${b.nombre} · ${suyo}` })); }) };
 }
 
 // De quién es un bote de la hoja BOTES: de quien tenga la hoja del año de la que vive.

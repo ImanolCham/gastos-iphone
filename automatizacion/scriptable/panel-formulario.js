@@ -69,6 +69,19 @@ function formulario({ h, justo, datos, pintar, linea, icono, est }) {
     if (campo) campo.focus();
   }
 
+  // Apuntar sin abrir el formulario (los botones de Inicio): el mismo pedido que daría al abrirlo y guardar, con el reparto de siempre.
+  // null si le falta algo que hay que elegir, como la partida de un viaje.
+  function directo({ categoria, comercio, importe }) {
+    if (f) return null;
+    const n = ++numero;
+    f = { n, id: null, importe: deTexto(importe), devolucion: false, comercio, moneda: "EUR", categoria: null, opcion: "todo", personas: 3, conOtro: true, miParte: "", partida: null, meses: 1, tocado: false };
+    ponerCategoria(categoria);
+    const falta = !valor(f.importe) || (viaje() && !f.partida) || (opcion() === "fija" && valor(f.miParte) === null);
+    const pedido = Object.assign({ n }, lo());
+    f = null;
+    return falta ? null : { n, url: `gastos-panel://guardar/${encodeURIComponent(JSON.stringify(pedido))}` };
+  }
+
   // Uno que se apunta solo cada mes. x: el que se cambia, o null si es nuevo.
   function abrirFijo(x) {
     abrir(null, x ? { categoria: x.categoria, importe: deTexto(x.importe), comercio: x.comercio } : null);
@@ -255,6 +268,6 @@ function formulario({ h, justo, datos, pintar, linea, icono, est }) {
     return true;
   }
 
-  return { abierto: () => !!f || lista, escribiendo: () => !!f, ver, abrir, abrirFijo, revisar, subir: () => window.scrollTo(0, lista ? 0 : arriba), tocar, escribir, pedir, guardado, fallo: (texto, yaCuenta) => { if (borrando) { borrando = 0; malLista = texto; pintar(); return; } if (f && f.fijo && yaCuenta) f.fijo.igualmente = true; if (f) falta(texto); } };
+  return { directo, numero: () => ++numero, abierto: () => !!f || lista, escribiendo: () => !!f, ver, abrir, abrirFijo, revisar, subir: () => window.scrollTo(0, lista ? 0 : arriba), tocar, escribir, pedir, guardado, fallo: (texto, yaCuenta) => { if (borrando) { borrando = 0; malLista = texto; pintar(); return; } if (f && f.fijo && yaCuenta) f.fijo.igualmente = true; if (f) falta(texto); } };
 }
 module.exports = { ESTILO, formulario };

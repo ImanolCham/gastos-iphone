@@ -25,7 +25,7 @@ const botes = importModule("panel-botes");
 const patrimonio = importModule("gastos-patrimonio");
 const pedidos = importModule("panel-cola");
 const ajustes = importModule("panel-ajustes");
-const SIN_EXCEL = ["guardarEstilo", "volverEstilo", "copiarTexto", "pegarTexto"]; // no tocan el Excel: van al momento, también en pausa o sin conexión
+const SIN_EXCEL = ["guardarEstilo", "volverEstilo", "guardarFoto", "quitarFoto", "copiarTexto", "pegarTexto"]; // no tocan el Excel: van al momento, también en pausa o sin conexión
 const cuestionario = importModule("gastos-cuestionario");
 const clasificar = importModule("gastos-clasificar");
 const { html, json } = importModule("panel-pagina");
@@ -41,7 +41,7 @@ leerPerfil();
 const suyo = (modo) => (modo === PERFIL.modo ? null : modo); // vista-mes llama null a la pestaña propia
 const MS_PINTAR = 300;
 const MS_ABRIR = 700; // lo que tarda en salir la página
-const FORMATO_PANTALLA = 16; // hay que subirlo si cambia lo que se le da a la página
+const FORMATO_PANTALLA = 17; // hay que subirlo si cambia lo que se le da a la página
 const MS_DOS_VECES = 5000; // cerrar otra vez en este tiempo es querer salir
 const MS_OTRO = 500; // lo que tarda en saberse si se ha cerrado porque se abre otro
 const LIMITE = d.TIEMPO_EN_APP_MS;
@@ -446,11 +446,11 @@ async function main() {
         const p = pedido.id ? await conExcel(() => buscarGasto(pedido.id)) : null;
         const varios = [];
         for (const id of pedido.varios || []) varios.push(await conExcel(() => buscarGasto(id)));
-        const texto = pedido.varios ? await apuntar.eliminarVarios(varios, new Date()) : await apuntar.guardar(pedido, p, new Date());
-        await refrescar({ hecho: { texto, n: pedido.n } });
+        const dicho = pedido.varios ? { texto: await apuntar.eliminarVarios(varios, new Date()) } : await apuntar.guardar(pedido, p, new Date());
+        await refrescar({ hecho: { ...dicho, n: pedido.n } });
         await recordar();
       } catch (e) {
-        await mandar(`fallo(${json(e.message)}, ${!!e.yaCuenta})`);
+        await mandar(`fallo(${json(e.message)}, ${!!e.yaCuenta}, ${Number(pedido.n) || 0})`);
       }
     });
     alAcabar(guardando);
@@ -486,6 +486,7 @@ async function main() {
   async function ajustar({ clave, ...p }) {
     const suyo = () => ajustes.atender(p);
     if (SIN_EXCEL.includes(p.que)) {
+      if (p.que === "guardarFoto") p.foto = await w.evaluateJavaScript("laFoto()").catch(() => null); // no cabe en el enlace: se le pide a la página
       const r = await suyo();
       if (r.estilo) suEstilo = r.estilo; // si la página se vuelve a cargar, con este
       return mandar(`ajuste(${json({ ...r, clave })})`);
@@ -527,12 +528,17 @@ async function main() {
     }
     return false;
   };
+  // Las fotos de los botes, de una en una y con la página ya a la vista, para no retrasarla.
+  async function mandarFotos() {
+    for (const [bote, foto] of Object.entries(((await guardadoEn("fotos")) || {}).fotos || {})) await mandar(`fotos(${json({ [bote]: foto })})`);
+  }
   async function abrir(datos, deOtras) {
     const pagina = html(datos, estado, deOtras, (await pedidos.cola().catch(() => [])).filter((p) => !p.descartado), suEstilo);
     await w.loadHTML(pagina);
     w.shouldAllowRequest = alTocar; // después de cargar: contesta que no a todo, y antes cortaba la carga («The loading operation was cancelled»)
     Timer.schedule(MS_ABRIR, false, yaSeVe);
     cierre = w.present(true).then(yaSeVe).then(quedarse);
+    alAcabar(mandarFotos().catch(() => {}));
   }
   // Scriptable no deja quitar la X, y se toca sin querer: al cerrarse, la misma página se vuelve a abrir como estaba. Para salir se desliza
   // hacia arriba, como en cualquier app; para volver a Scriptable, la X dos veces seguidas. Así tampoco puede quedarse abriéndose sin parar.

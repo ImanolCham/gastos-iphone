@@ -64,6 +64,21 @@ async function volverEstilo() {
   return escribirEstilo(limpiar(g.antes), limpiar(g.estilo), "Como estaba antes");
 }
 
+// ---- Las fotos de los botes: de este iPhone, ya reducidas por la página. No van al Excel ni con el estilo.
+async function ponerFoto(bote, foto) {
+  const g = await io.leerResumen("fotos").catch(() => { throw new Error("No puedo leer tus fotos: están en iCloud y no hay conexión. No he cambiado nada."); });
+  const fotos = Object.assign({}, g && g.fotos);
+  if (foto) fotos[bote] = foto;
+  else delete fotos[bote];
+  io.guardarResumen({ version: 1, fotos }, "fotos");
+  return { hecho: foto ? "Foto guardada" : "Foto quitada", fotos: { [bote]: foto } };
+}
+async function guardarFoto({ bote, foto }) {
+  if (!bote || !String(foto).startsWith("data:image/jpeg;base64,")) throw new Error("No me ha llegado la foto. Elígela otra vez.");
+  return ponerFoto(bote, foto);
+}
+const quitarFoto = ({ bote }) => ponerFoto(bote, null);
+
 // Lo que se copia para pegárselo a una IA o a otra persona, y lo que se pega de vuelta. La página no puede tocar el portapapeles.
 async function copiarTexto({ texto }) {
   Pasteboard.copy(String(texto));
@@ -379,7 +394,7 @@ async function instalarla() {
   return { instalado: true, titulo: "Listo", parrafos: [`Ya tienes la versión ${paquete.version}. Tus datos y la conexión con el Excel siguen igual.`, "Para usarla, abre el panel otra vez."], botones: [["Abrir otra vez", { abrir: "scriptable:///run?scriptName=Gastos-Panel" }]] };
 }
 
-const QUE = { limites, guardarLimites, barras, guardarBarras, quitarFijo, resumen, empezar, crear, enlace, enlazar, pausa, pausar, reanudar, libros, comprobar, cambiar, compartir, crearEnlace, copia, copiar, actualizar, instalar: instalarla, cuestionario: preguntas, guardarPaso, ensayar, atajoVisto, guardarEstilo, volverEstilo, copiarTexto, pegarTexto };
+const QUE = { limites, guardarLimites, barras, guardarBarras, quitarFijo, resumen, empezar, crear, enlace, enlazar, pausa, pausar, reanudar, libros, comprobar, cambiar, compartir, crearEnlace, copia, copiar, actualizar, instalar: instalarla, cuestionario: preguntas, guardarPaso, ensayar, atajoVisto, guardarEstilo, volverEstilo, guardarFoto, quitarFoto, copiarTexto, pegarTexto };
 
 // Contesta siempre: con lo que hay que enseñar o con { error }.
 async function atender(p) {
