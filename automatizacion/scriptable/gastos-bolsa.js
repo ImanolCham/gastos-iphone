@@ -24,9 +24,18 @@ function conCambios(rango) {
 }
 
 // { símbolo: serie en euros, o null si no se ha podido }.
+// De cuatro en cuatro: pedir veinte a la vez hace que Yahoo conteste «Too Many Requests» y no llegue ninguno.
+const A_LA_VEZ = 4;
 async function series(simbolos, rango) {
   const leer = conCambios(rango);
-  const pares = await Promise.all([...new Set(simbolos)].map(async (s) => [s, await leer(s).catch(() => null)]));
+  const pares = [];
+  const pendientes = [...new Set(simbolos)];
+  await Promise.all(Array.from({ length: Math.min(A_LA_VEZ, pendientes.length) }, async () => {
+    while (pendientes.length) {
+      const s = pendientes.shift();
+      pares.push([s, await leer(s).catch(() => null)]);
+    }
+  }));
   return Object.fromEntries(pares);
 }
 

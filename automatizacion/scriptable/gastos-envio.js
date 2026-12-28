@@ -284,7 +284,11 @@ async function intentarEnvio(conPaciencia) {
       let antes = null;
       if (a.tipo === "actualizar" && pago.solo_reparto) {
         antes = await graph.leerFila(a.indice);
-        if (antes.id === pago.id) pago = lib.repartoSobreFila(antes, pago);
+        if (antes.id !== pago.id) { // la fila ya no es la suya: sin pedir cambios de moneda para nada
+          otraVez = true;
+          continue;
+        }
+        pago = lib.repartoSobreFila(antes, pago);
       }
       let cambio = 1;
       if (pago.cambio_fijo) {

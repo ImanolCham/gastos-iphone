@@ -215,6 +215,7 @@ function inversiones({ h, justo, datos, deQuien, pintar, dia, cola }) {
       if (!f.escribeIsin.trim()) return falta("Escribe el ISIN o el nombre.");
       f.buscando = true;
       f.error = null;
+      if (!r) f.lista = null; // una búsqueda nueva empieza sin lo de la anterior
       const boton = document.getElementById("i-buscar");
       if (boton) boton.textContent = "Buscando…";
       return enlace("buscar", { clave: f.clave, isin: f.escribeIsin, ...(r ? { simbolo: r.simbolo, nombre: r.nombre } : {}), ...(f.quien ? { quien: f.quien } : {}) });
@@ -242,7 +243,7 @@ function inversiones({ h, justo, datos, deQuien, pintar, dia, cola }) {
   // Lo que ha contestado la búsqueda de un ISIN.
   function encontrado(r) {
     if (!f || f.clave !== r.clave || !f.buscando) return;
-    if (r.error) { f.lista = null; return falta(r.error); }
+    if (r.error) return falta(r.error); // la lista se queda: si falla una, se puede elegir otra
     if (r.lista) { Object.assign(f, { buscando: false, error: null, lista: r.lista }); return pintar(); }
     Object.assign(f, { buscando: false, error: null, lista: null, isin: r.isin, simbolo: r.simbolo, fondo: r.fondo, precio: r.precio, diaPrecio: r.dia, nuevoNombre: r.corto });
     pintar();

@@ -87,7 +87,7 @@ async function nueva(estado, p, hoy, serie = null) {
   // Una fila sin ningún apunte es una que se quedó a medias: se aprovecha.
   const suelta = estado.inversiones.find((x) => inv.mismoNombre(x.nombre, inv.limpiarNombre(p.nombre)) && x.isin === (p.isin || "") && !estado.movimientos.some((m) => inv.mismoNombre(m.nombre, x.nombre)));
   const nombre = suelta ? suelta.nombre : nombreLibre(estado, p.nombre);
-  const ya = p.isin && estado.inversiones.find((x) => x.isin === p.isin && x !== suelta);
+  const ya = p.isin && estado.inversiones.find((x) => x.isin === p.isin && x !== suelta && (inv.esIsin(p.isin) || x.simbolo === p.simbolo)); // sin ISIN de verdad, el símbolo limpiado puede coincidir con otro
   if (ya) throw noVale(`Ya la tienes: es «${ya.nombre}». Apúntalo ahí con «Aportar».`);
   const dia = p.tenia ? hoy : p.dia;
   if (p.tenia && p.euros === null && p.unidades === null) throw noVale("Pon cuánto tienes hoy.");
@@ -360,11 +360,14 @@ async function buscar(texto, inversiones, elegida) {
     isin = inv.limpiarIsin(simbolo);
   } else if (!inv.esIsin(isin)) {
     if (!String(texto).trim()) throw noVale("Escribe el ISIN o el nombre.");
+    // Con pinta de ISIN (una sola palabra de unas 12 letras y números, con cifras) pero mal escrito: se dice, no se busca como nombre.
+    if (!/\s/.test(String(texto).trim()) && /^[A-Z]{2}[A-Z0-9]{8,11}$/.test(isin) && /\d{2}/.test(isin)) throw noVale("Ese ISIN no está bien escrito. Cópialo otra vez de su ficha.");
     const lista = (await bolsa.encontrar(String(texto).trim()).catch(sinConexion)).map(({ simbolo: s, nombre, clase, bolsa: b }) => ({ simbolo: s, nombre, clase, bolsa: b }));
     if (!lista.length) throw noVale("No encuentro nada con eso. Prueba con su nombre en inglés o revisa el ISIN.");
     return { lista };
   }
-  const ya = inversiones.find((x) => x.isin === isin);
+  // Con símbolo se compara por él (limpiado como ISIN, «BRK-B» y «BRKB» salen igual); si la que ya hay no lo trae, por lo limpiado.
+  const ya = inversiones.find((x) => (simbolo && x.simbolo ? x.simbolo === simbolo : x.isin === isin));
   if (ya) throw noVale(`Ya la tienes: es «${ya.nombre}». Si la tienes en dos sitios, apúntalo ahí con «Aportar».`);
   if (simbolo) {
     const serie = (await bolsa.series([simbolo], "3mo").catch(sinConexion))[simbolo];

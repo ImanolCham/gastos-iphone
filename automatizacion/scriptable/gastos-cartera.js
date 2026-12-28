@@ -251,7 +251,7 @@ function crearDe(quien) {
 
   function guardar(estado, resultado, fallan, ahora) {
     const datos = { version: 1, generado: ahora.toISOString(), fallan, evolucion: unoPorDia(estado.evolucion).slice(-DIAS_GRAFICA).map(({ dia, valor, puesto }) => ({ dia, valor, puesto })),
-      ...resultado, inversiones: resultado.inversiones.map(({ nombre, isin, donde, dia, precio, unidades, puesto, valor, ganado, pct, esteMes, antes }) => ({ nombre, isin, donde, dia, precio, unidades, puesto, valor, ganado, pct, esteMes, antes })),
+      ...resultado, inversiones: resultado.inversiones.map(({ nombre, isin, simbolo, donde, dia, precio, unidades, puesto, valor, ganado, pct, esteMes, antes }) => ({ nombre, isin, simbolo, donde, dia, precio, unidades, puesto, valor, ganado, pct, esteMes, antes })),
       movimientos: estado.movimientos.slice(-APUNTES).map(({ id, dia, que, nombre, euros, unidades, exacto }) => ({ id, dia, que, nombre, euros, unidades, exacto })) }; // para el panel
     io.guardarResumen(datos, RESUMEN);
     return datos;

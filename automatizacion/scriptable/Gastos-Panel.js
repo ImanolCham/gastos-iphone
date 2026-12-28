@@ -523,16 +523,16 @@ async function main() {
       await mandar(`seguido(${json({ fallo: e.message })})`);
     }
   }
+  const SEGUIR = { // lo que cambia lo guardado; buscar solo contesta
+    anadir: (x, ahora) => seguir.anadir(x, ahora), quitar: (x) => seguir.quitar(x.simbolo), sinPrueba: (x) => seguir.sinPrueba(x.simbolo),
+    probar: (x, ahora) => seguir.probar(x.simbolo, x.euros, x.dia, ahora),
+  };
   async function atenderSeguir({ clave, que, ...x }) {
-    const ahora = new Date();
     const responder = (mas) => mandar(`seguido(${json({ clave, ...mas })})`);
+    if (que !== "buscar" && !Object.hasOwn(SEGUIR, que)) return;
     try {
       if (que === "buscar") return await responder({ resultados: await seguir.buscar(x.texto) });
-      if (que === "anadir") await seguir.anadir(x, ahora);
-      else if (que === "quitar") await seguir.quitar(x.simbolo);
-      else if (que === "probar") await seguir.probar(x.simbolo, x.euros, x.dia, ahora);
-      else if (que === "sinPrueba") await seguir.sinPrueba(x.simbolo);
-      else return;
+      await SEGUIR[que](x, new Date());
       await mandarSeguidos({ clave, simbolo: x.simbolo });
     } catch (e) {
       await responder({ error: e.message });

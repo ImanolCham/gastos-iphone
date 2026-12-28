@@ -117,26 +117,28 @@ function seguimiento({ h, justo, dia, pintar, lineas, inicial, alAnadir }) {
     if (cantidad) cantidad.style.width = ancho(v);
   }
 
-  // Lo que se pide al script, o null.
-  function pedir(que) {
-    if (!f || f.espera) return null;
-    const falta = (error) => { f.error = error; luego(); return null; };
-    const [cual, i] = que.split(":");
-    let url = null;
-    if (cual === "encontrar") {
+  // Lo que se pide al script, o null. Cada una devuelve su enlace o null; las demás (quitar, sinPrueba…) piden solo con el símbolo.
+  const PEDIR = {
+    encontrar: () => {
       const texto = f.texto.trim();
-      if (!texto) return falta("Escribe el nombre.");
-      url = orden("buscar", { texto });
-    } else if (cual === "anadir") {
+      return texto ? orden("buscar", { texto }) : falta("Escribe el nombre.");
+    },
+    anadir: (i) => {
       const r = (f.resultados || [])[i];
-      if (!r) return null;
-      url = orden("anadir", { simbolo: r.simbolo, nombre: r.nombre, clase: r.clase, bolsa: r.bolsa });
-    } else if (cual === "probar") {
+      return r ? orden("anadir", { simbolo: r.simbolo, nombre: r.nombre, clase: r.clase, bolsa: r.bolsa }) : null;
+    },
+    probar: () => {
       let n = NaN;
       try { if (f.euros.trim()) n = parseNumero(f.euros); } catch (e) { /* no es un número */ }
-      if (!Number.isFinite(n)) return falta("Pon una cantidad en euros.");
-      url = orden("probar", { simbolo: f.simbolo, euros: f.euros, dia: f.dia });
-    } else url = orden(cual, { simbolo: f.simbolo });
+      return Number.isFinite(n) ? orden("probar", { simbolo: f.simbolo, euros: f.euros, dia: f.dia }) : falta("Pon una cantidad en euros."); // lo demás lo mira el script
+    },
+  };
+  const falta = (error) => { f.error = error; luego(); return null; };
+  function pedir(que) {
+    if (!f || f.espera) return null;
+    const [cual, i] = que.split(":");
+    const url = PEDIR[cual] ? PEDIR[cual](i) : orden(cual, { simbolo: f.simbolo });
+    if (!url) return null;
     f.espera = cual === "anadir" ? que : cual === "encontrar" ? "buscar" : cual;
     f.error = null;
     luego();
