@@ -503,7 +503,7 @@ async function main() {
     if (r.refrescar) await refrescar({ todo: !!r.otroLibro, deTodas: true });
     await escribirCola(); // lo que esperaba por la pausa o mientras se comparaban
   }
-  const buscarFondo = async ({ clave, isin, quien = "persona1" }) => mandar(`encontrado(${json({ clave, ...(await invertir.buscar(isin, ((await guardadoEn(cartera.de(quien).RESUMEN)) || {}).inversiones || []).catch((e) => ({ error: e.message }))) })})`);
+  const buscarFondo = async ({ clave, isin, simbolo, nombre, quien = "persona1" }) => mandar(`encontrado(${json({ clave, ...(await invertir.buscar(isin, ((await guardadoEn(cartera.de(quien).RESUMEN)) || {}).inversiones || [], simbolo ? { simbolo, nombre } : null).catch((e) => ({ error: e.message }))) })})`);
 
   // ---- Lo que se sigue sin tenerlo (gastos-seguir). Es de este iPhone y el Excel no se toca: va al momento, también en pausa.
   let envios = Promise.resolve(); // de uno en uno: lo último que llega a la página es lo último guardado

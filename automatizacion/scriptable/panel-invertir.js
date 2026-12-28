@@ -349,13 +349,31 @@ async function hacerlo({ id, pedido, plan, distinto, descartado }, anotarPlan, {
   return `${contar(nuevo)}${duda}`;
 }
 
-// El fondo de un ISIN, para dar de alta una inversión.
-async function buscar(texto, inversiones) {
-  const isin = inv.limpiarIsin(texto);
-  if (!inv.esIsin(isin)) throw noVale("Ese ISIN no está bien escrito. Cópialo otra vez de su ficha.");
+// El fondo de un ISIN, para dar de alta una inversión. Si no es un ISIN se busca por nombre y devuelve { lista }.
+// Con el símbolo de una de esas coincidencias, devuelve el fondo como con un ISIN; en su casilla va el símbolo, que sirve igual de seña.
+async function buscar(texto, inversiones, elegida) {
+  const sinConexion = () => { throw noVale("No he podido buscarlo: no hay conexión o la bolsa no contesta. Prueba otra vez."); };
+  let isin = inv.limpiarIsin(texto);
+  let simbolo = null;
+  if (elegida && elegida.simbolo) {
+    simbolo = String(elegida.simbolo);
+    isin = inv.limpiarIsin(simbolo);
+  } else if (!inv.esIsin(isin)) {
+    if (!String(texto).trim()) throw noVale("Escribe el ISIN o el nombre.");
+    const lista = (await bolsa.encontrar(String(texto).trim()).catch(sinConexion)).map(({ simbolo: s, nombre, clase, bolsa: b }) => ({ simbolo: s, nombre, clase, bolsa: b }));
+    if (!lista.length) throw noVale("No encuentro nada con eso. Prueba con su nombre en inglés o revisa el ISIN.");
+    return { lista };
+  }
   const ya = inversiones.find((x) => x.isin === isin);
   if (ya) throw noVale(`Ya la tienes: es «${ya.nombre}». Si la tienes en dos sitios, apúntalo ahí con «Aportar».`);
-  const f = await bolsa.buscar(isin).catch(() => { throw noVale("No he podido buscarlo: no hay conexión o la bolsa no contesta. Prueba otra vez."); });
+  if (simbolo) {
+    const serie = (await bolsa.series([simbolo], "3mo").catch(sinConexion))[simbolo];
+    if (!serie || !serie.puntos.length) throw noVale("No encuentro el precio de esa. Prueba con otra de la lista o elige «No tiene ISIN» para poner su valor a mano.");
+    const nombre = String(elegida.nombre || serie.nombre || simbolo);
+    const p = serie.puntos[serie.puntos.length - 1];
+    return { isin, simbolo, fondo: inv.nombreLargo(nombre), corto: inv.limpiarNombre(inv.nombreCorto(nombre)), precio: p.precio, dia: p.dia };
+  }
+  const f = await bolsa.buscar(isin).catch(sinConexion);
   if (!f) throw noVale("No encuentro el precio de ese ISIN. Compruébalo o elige «No tiene ISIN» para poner su valor a mano.");
   const p = f.serie.puntos[f.serie.puntos.length - 1];
   return { isin, simbolo: f.simbolo, fondo: inv.nombreLargo(f.nombre), corto: inv.limpiarNombre(inv.nombreCorto(f.nombre)), precio: p.precio, dia: p.dia };

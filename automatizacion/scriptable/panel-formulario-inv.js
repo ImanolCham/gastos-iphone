@@ -27,7 +27,7 @@ function inversiones({ h, justo, datos, deQuien, pintar, dia, cola }) {
   const lleva = () => (f.que === "nueva" ? !!f.isin : !!(una(f.nombre) || {}).isin); // se compra por participaciones
 
   const nuevo = (que, mas) => Object.assign({ clave: `${Date.now()}-${++numero}`, ...(gente().length ? { quien: datos().modo } : {}), que, nombre: null, movimiento: null, euros: "", unidades: "", puesto: "", dia: hoy(), nuevoNombre: "", donde: "", tenia: null,
-    texto: "", escribeIsin: "", isin: "", simbolo: "", fondo: "", precio: null, diaPrecio: null, sinIsin: false }, mas);
+    texto: "", escribeIsin: "", isin: "", simbolo: "", fondo: "", precio: null, diaPrecio: null, sinIsin: false, lista: null }, mas);
   function poner(lo) {
     if (!f && !ficha) arriba = window.scrollY;
     f = lo;
@@ -90,9 +90,10 @@ function inversiones({ h, justo, datos, deQuien, pintar, dia, cola }) {
 
   function alta() {
     if (!f.isin && !f.sinIsin) {
-      return h`<section class="hoja"><h2>¿Cuál es?</h2><label class="ajuste"><span>ISIN</span><input class="largo isin" id="i-primero" data-campo="i.escribeIsin" autocapitalize="characters" autocorrect="off" spellcheck="false" autocomplete="off" maxlength="16" placeholder="IE00…" value="${f.escribeIsin}"></label>
-        <p class="q">12 letras y números. Sale en la ficha del fondo, del ETF o de la acción.</p><a class="elige" id="i-buscar" href="#" data-pide="i.buscar">${f.buscando ? "Buscando…" : "Buscar"}</a>
-        <button class="quitar" style="color:var(--azul)" data-ir="i.sinIsin:">No tiene ISIN</button></section>`;
+      return h`<section class="hoja"><h2>¿Cuál es?</h2><label class="ajuste"><span>ISIN o nombre</span><input class="largo" id="i-primero" data-campo="i.escribeIsin" autocorrect="off" spellcheck="false" autocomplete="off" maxlength="60" placeholder="IE00… o Apple" value="${f.escribeIsin}"></label>
+        <p class="q">El ISIN (12 letras y números) sale en la ficha del fondo, del ETF o de la acción. Si no lo tienes, escribe su nombre, en inglés.</p><a class="elige" id="i-buscar" href="#" data-pide="i.buscar">${f.buscando ? "Buscando…" : "Buscar"}</a>
+        <button class="quitar" style="color:var(--azul)" data-ir="i.sinIsin:">No tiene ISIN</button></section>
+      ${f.lista ? h`<section class="hoja">${f.lista.map((r, i) => h`<a class="mov" href="#" data-pide="i.elegir:${i}"><span>${r.nombre}<small>${[r.simbolo, r.clase, r.bolsa].filter(Boolean).join(" · ")}</small></span><span class="ir">›</span></a>`)}</section>` : ""}`;
     }
     return h`<section class="hoja">${f.isin ? h`<div class="mov"><span>${f.fondo}<small>${f.isin}</small></span><span style="text-align:right"><b>${justo(f.precio)}</b><small>${dia(f.diaPrecio)}</small></span></div>` : h`<p class="q" style="margin:0 0 8px">Sin ISIN: lo que vale lo pones tú a mano.</p>`}
         ${textoEn("nuevoNombre", "Nombre", "Cómo la llamas")}${textoEn("donde", "Dónde", "Opcional")}<button class="boton" data-ir="i.otra:">${f.isin ? "No es esta ›" : "Sí tiene ISIN ›"}</button></section>
@@ -162,7 +163,7 @@ function inversiones({ h, justo, datos, deQuien, pintar, dia, cola }) {
   const SIN_FONDO = { sinIsin: false, isin: "", simbolo: "", fondo: "", precio: null, diaPrecio: null };
   const CAMBIAR = {
     que: (v) => { f.que = v; if (v === "nueva") Object.assign(f, { nuevoNombre: "", donde: "" }, SIN_FONDO); if (v === "vender" && !conSaldo().some((x) => x.nombre === f.nombre)) f.nombre = null; }, cual: (v) => { f.nombre = v; }, tenia: (v) => { f.tenia = v === "si"; if (f.tenia) f.dia = hoy(); },
-    sinIsin: () => { f.sinIsin = true; }, otra: () => { Object.assign(f, SIN_FONDO); }, borrar: () => { f.borrar = !f.borrar; },
+    sinIsin: () => { f.sinIsin = true; }, otra: () => { Object.assign(f, SIN_FONDO, { lista: null }); }, borrar: () => { f.borrar = !f.borrar; },
   };
   function tocar(que, v) {
     if (TOCAR[que]) return TOCAR[que](v);
@@ -207,14 +208,16 @@ function inversiones({ h, justo, datos, deQuien, pintar, dia, cola }) {
     if (!f || f.guardando) return null;
     const enlace = (orden, x) => `gastos-panel://${orden}/${encodeURIComponent(JSON.stringify(x))}`;
     const luego = (hacer) => setTimeout(() => { hacer(); pintar(); window.scrollTo(0, 0); }, 0); // nunca durante el toque: el enlace tiene que seguir ahí
-    if (que === "buscar") {
+    if (que === "buscar" || que.startsWith("elegir:")) {
       if (f.buscando) return null;
-      if (!f.escribeIsin.trim()) return falta("Escribe el ISIN.");
+      const r = que === "buscar" ? null : (f.lista || [])[que.split(":")[1]];
+      if (que !== "buscar" && !r) return null;
+      if (!f.escribeIsin.trim()) return falta("Escribe el ISIN o el nombre.");
       f.buscando = true;
       f.error = null;
       const boton = document.getElementById("i-buscar");
       if (boton) boton.textContent = "Buscando…";
-      return enlace("buscar", { clave: f.clave, isin: f.escribeIsin, ...(f.quien ? { quien: f.quien } : {}) });
+      return enlace("buscar", { clave: f.clave, isin: f.escribeIsin, ...(r ? { simbolo: r.simbolo, nombre: r.nombre } : {}), ...(f.quien ? { quien: f.quien } : {}) });
     }
     const { clave } = f;
     f.guardando = true;
@@ -229,7 +232,7 @@ function inversiones({ h, justo, datos, deQuien, pintar, dia, cola }) {
       if (mal) return falta(mal);
       f.guardando = true;
     }
-    const { error, guardando, buscando, borrar, fallida, antes, ...pedido } = f;
+    const { error, guardando, buscando, lista, borrar, fallida, antes, ...pedido } = f;
     Object.assign(pedido, { sinTocar: antes === [f.euros, f.unidades].join("|"), texto: contar() });
     if (pedido.que === "nueva") pedido.nombre = pedido.nuevoNombre;
     luego(() => { f = null; ficha = null; cola(cola().filter((x) => x.clave !== clave).concat([{ clave, pedido, fallo: null, espera: null }])); });
@@ -239,8 +242,9 @@ function inversiones({ h, justo, datos, deQuien, pintar, dia, cola }) {
   // Lo que ha contestado la búsqueda de un ISIN.
   function encontrado(r) {
     if (!f || f.clave !== r.clave || !f.buscando) return;
-    if (r.error) return falta(r.error);
-    Object.assign(f, { buscando: false, error: null, isin: r.isin, simbolo: r.simbolo, fondo: r.fondo, precio: r.precio, diaPrecio: r.dia, nuevoNombre: r.corto });
+    if (r.error) { f.lista = null; return falta(r.error); }
+    if (r.lista) { Object.assign(f, { buscando: false, error: null, lista: r.lista }); return pintar(); }
+    Object.assign(f, { buscando: false, error: null, lista: null, isin: r.isin, simbolo: r.simbolo, fondo: r.fondo, precio: r.precio, diaPrecio: r.dia, nuevoNombre: r.corto });
     pintar();
     window.scrollTo(0, 0);
   }
