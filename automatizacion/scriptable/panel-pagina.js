@@ -181,7 +181,7 @@ function pagina(datos, estado, otras, enCola, guardado, { formulario, inversione
     const lista = suyos.length + b.lineas.length;
     const lleno = b.limite > 0 ? b.gastado / b.limite : 0;
     const mas = Math.round(dif || 0);
-    return h`<button class="barra" data-ir="abierta:${b.etiqueta}" aria-expanded="${String(abierta)}"><span class="fila"><span>${est().iconosEnMes ? cuadrito(b.etiqueta, b.categorias) : ""}${b.etiqueta}${mas ? h` <span class="q" style="white-space:nowrap">${mas > 0 ? "▲" : "▼"} ${redondo(Math.abs(mas))}</span>` : ""}</span><b>${euros(b.gastado)}</b><span class="q tope">${b.limite > 0 ? `de ${redondo(b.limite)}` : ""}</span><span class="flecha">${lista ? (abierta ? "▴" : "▾") : ""}</span></span>
+    return h`<button class="barra" data-ir="abierta:${b.etiqueta}" aria-expanded="${String(abierta)}"><span class="fila"><span>${est().iconosEnMes ? cuadrito(b.etiqueta, b.categorias) : ""}${b.etiqueta}${mas ? h` <span class="q" style="white-space:nowrap">${mas > 0 ? "▲" : "▼"} ${redondo(Math.abs(mas))}</span>` : ""}${b.antes > 0 && m.anioPasado ? h` <span class="q" style="white-space:nowrap">· ${m.anioPasado.mes.slice(0, 4)}: ${redondo(b.antes)}</span>` : ""}</span><b>${euros(b.gastado)}</b><span class="q tope">${b.limite > 0 ? `de ${redondo(b.limite)}` : ""}</span><span class="flecha">${lista ? (abierta ? "▴" : "▾") : ""}</span></span>
       ${b.limite > 0 ? h`<span class="pista" style="display:block"><i style="width:${Math.max(0, Math.min(1, lleno)) * 100}%;background:var(--${nivelBarra(lleno)})"></i></span>` : ""}</button>
       ${abierta && lista ? h`<div class="lista">${suyos.map((x) => movimiento(x, String(x.dia)))}${b.lineas.map(linea)}</div>` : ""}`;
   }
@@ -243,7 +243,7 @@ function pagina(datos, estado, otras, enCola, guardado, { formulario, inversione
     ritmo: ({ m, fin, pasado, hasta, lee, contra }) => (!fin ? "" : h`${lineas("ritmo", { series: [...(pasado ? [{ color: "gris", valores: pasado.slice(0, m.dias.length) }] : []), { color: "rojo", valores: fin }], tope: m.tope, lee, cero: true,
           abajo: [[0, "1"], ...(hasta > 16 ? [[14, "15"]] : []), ...(hasta > 1 ? [[hasta - 1, String(hasta)]] : [])] })}
           ${leyenda([["rojo", "este mes"], ...(pasado ? [["gris", contra.ley]] : []), ...(m.tope > 0 ? [["tope", `tope para ahorrar: ${euros(m.tope)}`]] : [])])}`),
-    categorias: ({ m, orden, pasada, contra, dif }) => h`<section class="hoja"><h2>En qué se ha ido</h2>${comparado({ m, contra, dif })}${[["Pasadas del límite", pasada], ["Dentro del límite", (b) => !pasada(b)]].map(([t, si]) => { const suyas = orden.filter(si); return suyas.length ? h`<h3>${t}</h3>${suyas.map((b) => barra(b, m, dif(b)))}` : ""; })}
+    categorias: ({ m, orden, pasada, contra, dif }) => h`<section class="hoja"><h2>En qué se ha ido</h2>${m.anioPasado && fraseAnioPasado(m.gastos, m.anioPasado.gastos, de(m.anioPasado.mes)) ? h`<p class="q" style="margin:-6px 0 10px">${fraseAnioPasado(m.gastos, m.anioPasado.gastos, de(m.anioPasado.mes))}</p>` : ""}${comparado({ m, contra, dif })}${[["Pasadas del límite", pasada], ["Dentro del límite", (b) => !pasada(b)]].map(([t, si]) => { const suyas = orden.filter(si); return suyas.length ? h`<h3>${t}</h3>${suyas.map((b) => barra(b, m, dif(b)))}` : ""; })}
         ${m.demas.length ? barra({ etiqueta: "Lo demás", categorias: [], gastado: m.demas.reduce((s, x) => s + x.importe, 0), limite: null, lineas: m.demas }, m) : ""}</section>`,
     dias: ({ m, max, delDia }) => (m.dias ? h`<section class="hoja"><h2>Día a día</h2><div class="cal">${["L", "M", "X", "J", "V", "S", "D"].map((d) => h`<small>${d}</small>`)}${Array(m.hueco).fill(h`<span></span>`)}
         ${m.dias.map((v, i) => h`<button class="dia ${m.hoy && i + 1 > m.hoy ? "no" : ""} ${estado.dia === i + 1 ? "sel" : ""}" data-ir="dia:${i + 1}" style="background:rgba(var(--mancha),${v > 0 ? (0.12 + 0.6 * Math.sqrt(v / max)).toFixed(2) : 0.04})" aria-label="Día ${i + 1}: ${enLista(v)}"><i>${i + 1}</i>${tapado() ? "" : Math.abs(v) > 0.5 ? corto(v) : m.movimientos.some((x) => x.dia === i + 1) ? "•" : ""}</button>`)}</div>
@@ -266,7 +266,9 @@ function pagina(datos, estado, otras, enCola, guardado, { formulario, inversione
       const g = cuales[i - 1] === "cifras" ? "" : PIEZAS.mes.ritmo(c);
       return g ? h`<section class="hoja"><h2>Cómo va el mes</h2>${g}</section>` : "";
     };
-    return h`${busca.conLupa(personas())}${cuales.map(pieza)}`;
+    // Eliminar varios del mes: solo si hay alguno que se pueda tocar (los de este mes y el pasado).
+    const eliminar = (c.m.movimientos || []).filter((x) => x.editable).length > 1 ? h`<button class="boton" style="margin:0 14px 14px" data-ir="eliminarMes:${c.m.mes}">Eliminar varios…</button>` : "";
+    return h`${busca.conLupa(personas())}${cuales.map(pieza)}${eliminar}`;
   }
 
   PIEZAS.anio = {
@@ -492,6 +494,7 @@ function pagina(datos, estado, otras, enCola, guardado, { formulario, inversione
     if (que === "apuntar") return form.abrir(null);
     if (que === "editar") return form.abrir(v.join(":"));
     if (que === "revisar") return form.revisar();
+    if (que === "eliminarMes") return form.revisarMes(v.join(":"));
     porLlegar = {}; // ha seguido desde donde está
     IR[que](v.join(":"));
     pintar();
@@ -595,7 +598,7 @@ function html(datos, estado = {}, otras = [], cola = [], guardado = null, seguid
   // Todas las letras crecen con --k (el tamaño que se elija).
   const hojas = `${ESTILO}${F.ESTILO}${FQ.ESTILO}${FI.ESTILO}${FC.ESTILO}${FE.ESTILO}${IN.ESTILO}${ED.ESTILO}${FS.ESTILO}${FA.ESTILO}${FB.ESTILO}`.replace(/(font-size:|font:(?:\d+ )?)([\d.]+)px/g, "$1calc($2px*var(--k))");
   const suyo = limpiar(guardado && guardado.estilo);
-  return `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';script-src 'unsafe-inline';img-src data:"><title>Gastos</title><style>${hojas}</style><style id="estilo">${css(suyo)}</style></head><body><script>${[lib.formatoNumero, lib.formatoCorto, lib.marcasEje, lib.etiquetasEje, lib.nivelBarra, estilos, lib.parseNumero, lib.noEsTexto, FC.losNombres, FC.sumas, FC.reparto, IN.puedesGastar, FQ.llano, IN.loPropio, ED.dondeCae, ED.reordenado].join("\n")}
+  return `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';script-src 'unsafe-inline';img-src data:"><title>Gastos</title><style>${hojas}</style><style id="estilo">${css(suyo)}</style></head><body><script>${[lib.formatoNumero, lib.formatoCorto, lib.marcasEje, lib.etiquetasEje, lib.nivelBarra, estilos, lib.parseNumero, lib.noEsTexto, FC.losNombres, FC.sumas, FC.reparto, IN.parteDeFijo, IN.puedesGastar, lib.ritmoDelMes, lib.fraseRitmo, lib.fraseAnioPasado, FQ.llano, IN.loPropio, ED.dondeCae, ED.reordenado].join("\n")}
 (${pagina})(${json(datos)}, ${json(Object.assign({ pestana: suyo.abre }, estado))}, ${json(otras)}, ${json(cola)}, ${json(guardado)}, { formulario: ${F.formulario}, inversiones: ${FI.inversiones}, botes: ${FB.botes}, patrimonio: ${FP.patrimonio}, ajustes: ${FA.ajustes}, buscador: ${FQ.buscador}, cuestionario: ${FC.cuestionario}, personalizar: ${FE.personalizar}, inicio: ${IN.inicio}, editor: ${ED.editor}, seguimiento: ${FS.seguimiento} }, ${json(seguidos)})</script></body></html>`;
 }
 module.exports = { html, json };

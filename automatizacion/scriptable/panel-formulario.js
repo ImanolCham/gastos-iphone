@@ -20,10 +20,11 @@ function formulario({ h, justo, datos, pintar, linea, icono, est }) {
   let borrando = 0;
   let malLista = null;
   let lista = false; // la de los que no tienen categoría
+  let listaMes = null; // la de un mes entero, para eliminar varios de él: «2026-11»
   let numero = 0;
   let arriba = 0; // por dónde iba la página al abrirlo
   const hay = () => datos().apuntar;
-  const sinCategoria = () => Object.entries(datos().formas).filter(([, p]) => !p.categoria);
+  const sinCategoria = () => Object.entries(datos().formas).filter(([, p]) => !p.categoria || p.sinCambio); // los que hay que revisar: sin categoría, o sin el cambio a euros
   const esCasa = () => !!hay().otro && hay().casa.includes(f.categoria);
   const esIngreso = () => f.categoria === hay().ingreso;
   const viaje = () => (f.categoria === (hay().deViajes || "Viajes") && hay().viajes[f.moneda]) || null;
@@ -35,7 +36,7 @@ function formulario({ h, justo, datos, pintar, linea, icono, est }) {
 
   function lo() {
     const o = opcion();
-    return { importe: f.importe, devolucion: f.devolucion, comercio: f.comercio, moneda: f.moneda, categoria: f.categoria,
+    return { importe: f.importe, devolucion: f.devolucion, comercio: f.comercio, moneda: f.moneda, ...(f.moneda !== "EUR" ? { cambio: f.cambio } : {}), categoria: f.categoria,
       reparto: Object.assign({ opcion: o }, o === "varios" ? { personas: f.personas, conOtro: !!hay().otro && f.conOtro } : o === "fija" ? { miParte: f.miParte } : {}), partida: viaje() ? f.partida : null, meses: f.meses };
   }
 
@@ -49,7 +50,7 @@ function formulario({ h, justo, datos, pintar, linea, icono, est }) {
     if (!f && !lista) arriba = window.scrollY;
     const p = id ? datos().formas[id] : { comercio: "", importe: null, moneda: "EUR", categoria: null, sugerida: null, reparto: null, partida: null, enMeses: true };
     if (!p) return;
-    f = { n: ++numero, id: id || null, pendiente: !!id && !p.categoria, fecha: p.fecha, importe: deTexto(p.importe), devolucion: p.importe < 0, comercio: p.comercio, moneda: p.moneda, categoria: p.categoria, opcion: "todo", personas: 3, conOtro: true, miParte: "", partida: p.partida,
+    f = { n: ++numero, id: id || null, pendiente: !!id && !p.categoria, sinCambio: !!p.sinCambio, cambio: p.cambio ? deTexto(p.cambio) : "", fecha: p.fecha, importe: deTexto(p.importe), devolucion: p.importe < 0, comercio: p.comercio, moneda: p.moneda, categoria: p.categoria, opcion: "todo", personas: 3, conOtro: true, miParte: "", partida: p.partida,
       meses: 1, enMeses: p.enMeses, tocado: false, mas: p.importe < 0, borrar: false, guardando: false, error: null };
     if (p.reparto && p.categoria) ponerReparto(p.reparto);
     f.tocado = !!p.categoria && f.opcion !== "todo";
@@ -96,6 +97,7 @@ function formulario({ h, justo, datos, pintar, linea, icono, est }) {
   function cerrar() {
     f = null;
     lista = false;
+    listaMes = null;
     marcas = null;
     pintar();
     window.scrollTo(0, arriba);
@@ -145,18 +147,50 @@ function formulario({ h, justo, datos, pintar, linea, icono, est }) {
     if (!f.importe || f.importe === f.delSitio) f.importe = f.delSitio = deTexto(s.importe); // el escrito no se toca
   }
 
+  // «≈ 41 €»: lo que son en euros, con el cambio escrito o, si no, el último del BCE que se supo.
+  function aEuros() {
+    if (!f || f.moneda === "EUR") return "";
+    const total = valor(f.importe);
+    if (!total) return "";
+    const suyo = valor(f.cambio);
+    const sabido = (hay().cambios || {})[f.moneda];
+    const c = suyo || (sabido && sabido.cambio);
+    if (!c) return "Se pasará a euros con el cambio del BCE al guardar";
+    return `≈ ${justo(((f.devolucion ? -1 : 1) * Math.round((total / c) * 100)) / 100)}${suyo ? "" : " con el cambio del BCE"}`;
+  }
+
   // Los que no tienen categoría. Con marcas, para eliminar varios a la vez.
   function verLista(aviso) {
     const suyos = sinCategoria();
     if (marcas) marcas = marcas.filter((id) => suyos.some(([suyo]) => suyo === id));
     const filas = suyos.map(([id, p]) => (marcas ? h`<button class="mov" data-ir="f.marca:${id}" role="checkbox" aria-checked="${String(marcas.includes(id))}"><span>${p.comercio}</span><b>${p.importe === null ? "¿importe?" : p.moneda === "EUR" ? justo(p.importe) : `${formatoNumero(p.importe, 2)} ${p.moneda}`}</b><span class="tic ${marcas.includes(id) ? "si" : ""}"></span></button>` : linea(id, p)));
-    return h`<div class="form"><header><button data-ir="f.${marcas ? "marcar" : "cerrar"}:">${marcas ? "Cancelar" : "Cerrar"}</button><h1>${marcas ? "Eliminar varios" : "Sin categoría"}</h1><span style="width:64px"></span></header><main>${malLista ? h`<div class="aviso fallo" role="alert">${malLista}</div>` : ""}${aviso}
+    return h`<div class="form"><header><button data-ir="f.${marcas ? "marcar" : "cerrar"}:">${marcas ? "Cancelar" : "Cerrar"}</button><h1>${marcas ? "Eliminar varios" : suyos.every(([, p]) => p.categoria) ? "Sin cambio" : suyos.some(([, p]) => p.categoria) ? "Por revisar" : "Sin categoría"}</h1><span style="width:64px"></span></header><main>${malLista ? h`<div class="aviso fallo" role="alert">${malLista}</div>` : ""}${aviso}
       <section class="hoja">${suyos.length ? filas : h`<p class="q">${datos().leyendo ? "Leyendo tu Excel…" : "No queda ninguno."}</p>`}</section>
       ${suyos.length > 1 && !marcas ? h`<button class="quitar" data-ir="f.marcar:">Eliminar varios</button>` : ""}
       ${marcas && marcas.length ? h`<p class="q" style="margin:0 14px 10px">Se borrarán de tu Excel y dejarán de contar.</p><a class="quitar" href="#" data-pide="varios">Eliminar ${marcas.length}</a>` : ""}</main></div>`;
   }
 
+  // Los de un mes que se pueden tocar (los de este mes y el pasado), para marcar los que se van a eliminar juntos.
+  const delMes = () => ((datos().mes.meses.find((m) => m.mes === listaMes) || {}).movimientos || []).filter((x) => x.editable);
+  function verListaMes(aviso) {
+    const suyos = delMes();
+    marcas = (marcas || []).filter((id) => suyos.some((x) => x.id === id));
+    const fila = (x) => h`<button class="mov" data-ir="f.marca:${x.id}" role="checkbox" aria-checked="${String(marcas.includes(x.id))}"><span>${x.dia} · ${x.comercio}</span><b>${x.moneda === "EUR" ? justo(x.total) : `${formatoNumero(x.total, 2)} ${x.moneda}`}</b><span class="tic ${marcas.includes(x.id) ? "si" : ""}"></span></button>`;
+    return h`<div class="form"><header><button data-ir="f.cerrar:">Cancelar</button><h1>Eliminar varios</h1><span style="width:64px"></span></header><main>${malLista ? h`<div class="aviso fallo" role="alert">${malLista}</div>` : ""}${aviso}
+      <section class="hoja">${suyos.length ? suyos.map(fila) : h`<p class="q">${datos().leyendo ? "Leyendo tu Excel…" : "No hay ninguno que se pueda eliminar."}</p>`}</section>
+      ${marcas.length ? h`<p class="q" style="margin:0 14px 10px">Se borrarán de tu Excel y dejarán de contar.</p><a class="quitar" href="#" data-pide="varios">Eliminar ${marcas.length}</a>` : h`<p class="q" style="margin:0 14px">Toca los que quieras eliminar.</p>`}</main></div>`;
+  }
+
+  function revisarMes(mes) {
+    arriba = window.scrollY;
+    listaMes = mes;
+    marcas = [];
+    pintar();
+    window.scrollTo(0, 0);
+  }
+
   function ver(aviso) {
+    if (listaMes && !f) return verListaMes(aviso);
     if (lista && !f) return verLista(aviso);
     const { otro, categorias, ingreso, partidas, monedas, maximoMeses } = hay();
     // Delante, las del widget que se ha tocado; después, las que la persona quiere primero (estilo.primero, con los nombres de siempre).
@@ -166,7 +200,7 @@ function formulario({ h, justo, datos, pintar, linea, icono, est }) {
     const o = opcion();
     const repartos = esIngreso() ? (otro ? [["todo", "Mío"], ["suyo", `De ${otro}`]] : [])
       : [["todo", "Todo mío"], ...(otro ? [["medias", `A medias con ${otro}`], ["suyo", `Todo de ${otro}`]] : []), ["varios", "Entre varios"], ["fija", "Pongo mi parte"]];
-    return h`<div class="form"><header><button data-ir="f.cerrar:">Cancelar</button><h1>${f.fijo ? "Gasto fijo" : !f.id ? "Nuevo gasto" : f.pendiente ? "¿Qué es?" : "Corregir gasto"}</h1><a class="guardar" id="f-guardar" href="#" data-pide="guardar">${f.guardando ? "Guardando…" : f.id || f.fijo ? "Guardar" : "Apuntar"}</a></header>
+    return h`<div class="form"><header><button data-ir="f.cerrar:">Cancelar</button><h1>${f.fijo ? "Gasto fijo" : !f.id ? "Nuevo gasto" : f.pendiente ? "¿Qué es?" : f.sinCambio ? "Poner el cambio" : "Corregir gasto"}</h1><a class="guardar" id="f-guardar" href="#" data-pide="guardar">${f.guardando ? "Guardando…" : f.id || f.fijo ? "Guardar" : "Apuntar"}</a></header>
       <main>${f.error ? h`<div class="aviso fallo" role="alert">${f.error}</div>` : ""}
       <section class="hoja"><label class="cuanto"><input id="f-importe" data-campo="importe" inputmode="decimal" autocomplete="off" placeholder="0" aria-label="Importe" style="width:${ancho(f.importe)}" value="${f.importe}"><span>${f.moneda === "EUR" ? "€" : f.moneda}</span></label>
         <input class="que" data-campo="comercio" autocomplete="off" placeholder="Qué es (opcional)" aria-label="Qué es" value="${f.comercio}">${f.devolucion ? h`<small style="text-align:center">Devolución: se resta</small>` : ""}</section>${losSitios()}
@@ -176,6 +210,7 @@ function formulario({ h, justo, datos, pintar, linea, icono, est }) {
         ${o === "varios" ? h`<div style="height:8px"></div><div class="ajuste"><span>Cuántos sois contigo</span><button class="paso" data-ir="f.personas:-1" aria-label="Uno menos">−</button><b>${f.personas}</b><button class="paso" data-ir="f.personas:1" aria-label="Uno más">+</button></div>${otro ? tic("conOtro", `${otro} está entre ellos`, f.conOtro) : ""}` : ""}
         ${o === "fija" ? h`<div style="height:8px"></div><label class="ajuste"><span>Tu parte</span><input data-campo="miParte" inputmode="decimal" autocomplete="off" placeholder="0" value="${f.miParte}"></label>` : ""}
         <p class="partido" id="f-partes" style="${o === "casa" ? "margin:0" : ""}">${partes() || (o === "casa" ? "De la casa, mitad cada uno" : "")}</p></section>` : ""}
+      ${f.moneda !== "EUR" && !f.fijo ? h`<section class="hoja">${f.sinCambio ? h`<p class="q" style="margin:0 0 8px">No he podido pedirle el cambio al BCE. Ponlo tú: cuántos ${f.moneda} son 1 €.</p>` : ""}<label class="ajuste"><span>Cambio (${f.moneda} por 1 €)</span><input id="f-cambio" data-campo="cambio" inputmode="decimal" autocomplete="off" placeholder="${(hay().cambios || {})[f.moneda] ? `${formatoNumero(hay().cambios[f.moneda].cambio, 4).replace(/,?0+$/, "")} (BCE)` : "el del BCE"}" value="${f.cambio}"></label><p class="partido" id="f-euros" style="margin:8px 0 0">${aEuros()}</p></section>` : ""}
       ${f.fijo ? h`<section class="hoja"><label class="ajuste"><span>Qué día del mes</span><input data-campo="dia" inputmode="numeric" autocomplete="off" maxlength="2" value="${f.fijo.dia}"></label>${f.fijo.id ? "" : tic("este", "Si ese día ya ha pasado, apuntar también el de este mes", f.fijo.este)}
         <p class="q" style="margin:4px 0 0">${f.fijo.id ? "Los cambios valen para los próximos meses. " : ""}Con 31, en los meses cortos será el último día.</p></section>` : f.mas ? h`<section class="hoja">${tic("devolucion", "Es una devolución", f.devolucion)}
         ${f.id ? "" : h`<label class="ajuste"><span>Moneda</span><select data-campo="moneda">${monedas.map((m) => h`<option ${m === f.moneda ? "selected" : ""}>${m}</option>`)}</select></label>`}
@@ -211,6 +246,8 @@ function formulario({ h, justo, datos, pintar, linea, icono, est }) {
     if (importe) importe.style.width = ancho(v);
     const donde = document.getElementById("f-partes");
     if (donde) donde.textContent = partes();
+    const euros = document.getElementById("f-euros");
+    if (euros) euros.textContent = aEuros();
   }
 
   const falta = (texto) => { f.error = texto; f.guardando = false; pintar(); window.scrollTo(0, 0); };
@@ -259,6 +296,7 @@ function formulario({ h, justo, datos, pintar, linea, icono, est }) {
     if (borrando && borrando === n) {
       borrando = 0;
       marcas = null;
+      listaMes = null;
       lista = lista && sinCategoria().length > 0;
       return true;
     }
@@ -268,6 +306,6 @@ function formulario({ h, justo, datos, pintar, linea, icono, est }) {
     return true;
   }
 
-  return { directo, numero: () => ++numero, abierto: () => !!f || lista, escribiendo: () => !!f, ver, abrir, abrirFijo, revisar, subir: () => window.scrollTo(0, lista ? 0 : arriba), tocar, escribir, pedir, guardado, fallo: (texto, yaCuenta) => { if (borrando) { borrando = 0; malLista = texto; pintar(); return; } if (f && f.fijo && yaCuenta) f.fijo.igualmente = true; if (f) falta(texto); } };
+  return { directo, numero: () => ++numero, abierto: () => !!f || lista || !!listaMes, escribiendo: () => !!f, ver, abrir, abrirFijo, revisar, revisarMes, subir: () => window.scrollTo(0, lista || listaMes ? 0 : arriba), tocar, escribir, pedir, guardado, fallo: (texto, yaCuenta) => { if (borrando) { borrando = 0; malLista = texto; pintar(); return; } if (f && f.fijo && yaCuenta) f.fijo.igualmente = true; if (f) falta(texto); } };
 }
 module.exports = { ESTILO, formulario };

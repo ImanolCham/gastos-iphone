@@ -598,6 +598,47 @@ function avisoLimite(resumen, pagos, pago, enviados, ahora) {
     : `Te quedan ${euros(limite - gastado)} de ${b.etiqueta} este mes`;
 }
 
+// A este paso, cómo acabará el mes. hoy: el día de hoy (null si no es el mes en curso); diasMes: los que tiene el mes; gastos: lo gastado hasta ahora;
+// tope: lo máximo que se puede gastar para ahorrar lo que se quería (0 si no hay ingresos); fijos: [{ dia, parte }] en euros, tu parte de cada uno.
+// Los fijos se cuentan aparte: los que ya han llegado ya están en lo gastado y los que faltan se suman enteros, y solo el resto se proyecta al ritmo
+// de los días pasados. Hasta el día 5 no se dice cifra. Sin dependencias: también se ejecuta dentro de la página del panel.
+function ritmoDelMes({ hoy, diasMes, gastos, tope, fijos }) {
+  if (!(hoy >= 1) || !(diasMes >= 28) || hoy > diasMes) return null;
+  if (hoy < 5) return { como: "pronto" };
+  if (!(gastos > 0)) return { como: "sinGastos" };
+  const lista = fijos || [];
+  const suma = (xs) => xs.reduce((s, f) => s + (Number(f.parte) || 0), 0);
+  const pagados = suma(lista.filter((f) => Math.min(f.dia, diasMes) <= hoy));
+  const variable = Math.max(0, gastos - pagados);
+  const final = Math.ceil(Math.max(gastos, suma(lista) + (variable / hoy) * diasMes) - 1e-6); // hacia arriba: nunca se promete ahorro que no hay
+  if (!(tope > 0)) return { como: "ritmo", final, cmp: null };
+  const resto = tope - final;
+  return { como: "ritmo", final, cmp: resto >= 1 ? { tipo: "debajo", cuanto: Math.floor(resto) } : resto <= -1 ? { tipo: "encima", cuanto: Math.ceil(-resto) } : { tipo: "justo", cuanto: 0 } };
+}
+
+// La frase de ritmoDelMes. euros: cómo se escribe una cifra en euros. corta: para el widget, que no tiene sitio.
+function fraseRitmo(r, euros, corta) {
+  if (!r || r.como === "sinGastos") return "";
+  if (r.como === "pronto") return corta ? "" : "Aún es pronto para saber cómo acabará el mes";
+  const c = r.cmp;
+  if (corta) return `Ritmo: acabarás en ${euros(r.final)}${c && c.tipo !== "justo" ? ` (${euros(c.cuanto)} ${c.tipo === "debajo" ? "menos" : "más"} que el tope)` : ""}`;
+  const cuanto = !c ? "" : c.tipo === "justo" ? ", justo lo que querías" : `, unos ${euros(c.cuanto)} por ${c.tipo === "debajo" ? "debajo" : "encima"} de lo que querías`;
+  return `A este paso acabarás el mes en ${euros(r.final)}${cuanto}`;
+}
+
+// Los gastos fijos guardados en el iPhone ([{ dia, pago }]) como los quiere ritmoDelMes: solo los de euros y tu parte de cada uno.
+function fijosParaRitmo(lista) {
+  return (lista || []).filter((f) => f && f.pago && (f.pago.moneda || "EUR") === "EUR").map((f) => ({ dia: f.dia, parte: calcularPartes(f.pago).miParte }));
+}
+
+// «Gastaste un 12 % más que en noviembre 2025». gastos y antes: lo de este mes y el del año pasado; cuando: cómo se dice ese mes. Vacío si no hay con qué comparar.
+// Sin dependencias: también se ejecuta dentro de la página del panel.
+function fraseAnioPasado(gastos, antes, cuando) {
+  if (!(antes > 0.005) || !Number.isFinite(gastos)) return "";
+  const pct = Math.round(((gastos - antes) / antes) * 100);
+  return pct === 0 ? `Gastaste lo mismo que en ${cuando}` : `Gastaste un ${Math.abs(pct)} % ${pct > 0 ? "más" : "menos"} que en ${cuando}`;
+}
+
 function pasadas(t) {
   return BARRAS.filter((b) => t[b.clave] && t[b.clave].limite > 0 && Math.round(t[b.clave].gastado) > Math.round(t[b.clave].limite));
 }
@@ -650,6 +691,7 @@ const CALCULADAS = ["Mi parte €", "Parte del otro €", "Va a", "Mes"];
 const NOTA_PROVISIONAL = "Provisional: sin respuesta en el iPhone";
 const NOTA_DUPLICADO = "¿Duplicado?";
 const NOTA_CAMBIO = "≈ cambio BCE";
+const NOTA_CAMBIO_MANUAL = "cambio puesto a mano";
 const NOTA_REVISAR_CAMBIO = "Revisar cambio";
 const NOTA_REVISAR_IMPORTE = "Revisar importe";
 const NOTA_RECHAZADO = "Rechazado en el iPhone: no cuenta";
@@ -728,7 +770,7 @@ function filaTabla(pago, cambio, notasExtra = [], quien = "") {
   } else {
     importe = redondear(pago.importe / cambio);
     if (pago.mi_parte_fija !== null && pago.mi_parte_fija !== undefined) fija = redondear(pago.mi_parte_fija / cambio);
-    if (pago.moneda && pago.moneda !== "EUR") notas.push(NOTA_CAMBIO);
+    if (pago.moneda && pago.moneda !== "EUR") notas.push(pago.cambio_a_mano ? NOTA_CAMBIO_MANUAL : NOTA_CAMBIO);
   }
   const v = {
     "ID": pago.id, "Fecha": serialExcel(new Date(pago.fecha)), "Comercio": textoCelda(pago.comercio), "Categoría": pago.categoria,
@@ -1397,7 +1439,7 @@ function pagoDesdeFila(f, guardado) {
   const original = numero(f.importeOriginal);
   const enEuros = numero(f.importe);
   const cambio = moneda !== "EUR" && original && enEuros ? original / enEuros : null;
-  const automaticas = [NOTA_PROVISIONAL, NOTA_DUPLICADO, NOTA_CAMBIO, NOTA_REVISAR_CAMBIO, NOTA_REVISAR_IMPORTE, NOTA_RECHAZADO];
+  const automaticas = [NOTA_PROVISIONAL, NOTA_DUPLICADO, NOTA_CAMBIO, NOTA_CAMBIO_MANUAL, NOTA_REVISAR_CAMBIO, NOTA_REVISAR_IMPORTE, NOTA_RECHAZADO];
   const notas = String(f.nota || "").split("; ").filter((n) => n && !automaticas.some((a) => n.startsWith(a)));
   const viaje = notas.length && PARTIDAS_VIAJE.some((p) => notas[0].endsWith(` · ${p}`)) ? notas.shift() : null;
   const fija = numero(f.fija);
@@ -1407,11 +1449,21 @@ function pagoDesdeFila(f, guardado) {
     personas: numero(f.personas) || 1, otra_incluida: f.incluida === "Sí", mi_parte_fija: fija === null ? null : fija * (cambio || 1),
     origen: f.origen || "Manual", enExcel: true, // si la fila desaparece, es que se ha borrado (planificarEnvio)
   });
-  for (const campo of ["provisional", "automatico", "correccion", "solo_reparto", "eliminado", "etiqueta_viaje", "cambio_fijo", "nota"]) delete pago[campo];
+  for (const campo of ["provisional", "automatico", "correccion", "solo_reparto", "eliminado", "etiqueta_viaje", "cambio_fijo", "cambio_a_mano", "sin_cambio", "nota"]) delete pago[campo];
   if (viaje) pago.etiqueta_viaje = viaje;
   if (cambio) pago.cambio_fijo = cambio;
+  if (cambio && String(f.nota || "").split("; ").includes(NOTA_CAMBIO_MANUAL)) pago.cambio_a_mano = true; // lo puso quien apuntó: no se vuelve a pedir al BCE
+  if (moneda !== "EUR" && original && !enEuros) pago.sin_cambio = true; // el BCE no contestó: la fila se quedó sin euros
   if (notas.length) pago.nota = notas.join("; ");
   return pago;
+}
+
+// El cambio escrito a mano: cuántas unidades de la moneda son 1 €, como lo da el BCE («1,09» dólares por euro). Número positivo y de sentido común.
+function leerCambio(texto) {
+  let n = NaN;
+  try { n = Math.abs(parseNumero(texto)); } catch (e) {} // sin número que se entienda: el mismo aviso
+  if (!(n > 0) || !Number.isFinite(n) || n > 100000) throw new Error("El cambio tiene que ser un número mayor que cero: cuántas unidades de esa moneda son 1 €.");
+  return n;
 }
 
 // Un cambio que solo toca la categoría y el reparto (solo_reparto: el botón del widget, que no mira el Excel): todo lo demás,
@@ -1449,13 +1501,18 @@ function listaRevision(pagos, tabla, enviados, ahora, quien = "", principal = qu
   const vivos = lista.filter((p) => !p.eliminado).sort((a, b) => new Date(b.fecha) - new Date(a.fecha));
   const desde = new Date(ahora.getFullYear(), ahora.getMonth() - 1, 1);
   const hasta = new Date(ahora.getFullYear(), ahora.getMonth() + 1, 1);
-  const apuntados = vivos.filter((p) => !faltaCategoria(p) && new Date(p.fecha) >= desde);
+  const apuntados = vivos.filter((p) => !faltaCategoria(p) && !faltaCambio(p) && new Date(p.fecha) >= desde);
   const futuro = (p) => new Date(p.fecha) >= hasta; // las partes de un gasto repartido en meses
-  return { pendientes: vivos.filter(faltaCategoria), apuntados: apuntados.filter((p) => !futuro(p)).concat(apuntados.filter(futuro).reverse()) };
+  return { pendientes: vivos.filter((p) => faltaCategoria(p) || faltaCambio(p)), apuntados: apuntados.filter((p) => !futuro(p)).concat(apuntados.filter(futuro).reverse()) };
 }
 
 function faltaCategoria(p) {
   return !!p.provisional || p.categoria === SIN_CATEGORIA;
+}
+
+// Un pago en otra moneda cuya fila se quedó sin euros porque el BCE no dio el cambio: hay que ponerlo a mano.
+function faltaCambio(p) {
+  return !!p.sin_cambio && !p.eliminado;
 }
 
 function etiquetaRevision(p, conCategoria = true) {
@@ -1648,13 +1705,13 @@ module.exports = { FILAS_RESUMEN, CATEGORIA_DE_FILA,
   MONEDAS, titular, repartoVale, esCasa, eliminar, necesitaReparto, esTarjetaTransporte, categoriaAutomatica, faltaImporte, opcionesMenu, opcionesBarra, masUsadas, sitiosDeSiempre, repartoPorDefecto, repartoDesdeOpcion, calcularPartes, conImporte,
   generarId, mesDe, prefijoMes, construirPago, MAXIMO_MESES, sePuedeRepartir, repartirEnMeses, fusionarPagos, formatoNumero, formatoImporte,
   textoConfirmacion, nombreMes, horaDatos, motivoParada, avisoParada, filasQueFaltan, nivelBarra, colorBarra, sinLeer, totalesWidget,
-  COLUMNAS, CALCULADAS, NOTA_PROVISIONAL, NOTA_DUPLICADO, NOTA_CAMBIO, NOTA_REVISAR_CAMBIO, NOTA_REVISAR_IMPORTE, NOTA_RECHAZADO,
+  COLUMNAS, CALCULADAS, NOTA_PROVISIONAL, NOTA_DUPLICADO, NOTA_CAMBIO, NOTA_CAMBIO_MANUAL, NOTA_REVISAR_CAMBIO, NOTA_REVISAR_IMPORTE, NOTA_RECHAZADO, faltaCambio, leerCambio,
   serialExcel, mesDeSerial, fechaLocalIso, urlBce, parseCsvBce, filaTabla, esFinal, estadoEnviado, hayQueEnviar,
   planificarEnvio, filaVacia, idsPorArreglar, huellaDelAnio, normalizarEtiqueta, buscarFila, columnaMes, resumenDesdeValores,
   pendientesDeClasificar, listaRevision, porEnviar, pagoDesdeFila, repartoSobreFila, faltaCategoria, etiquetaRevision,
   letraColumna,
   enlacePanel, enlaceAviso, BARRAS, CATEGORIAS_APARTE, filasDeBarra, gastadoPorBarra, esFilaAparte, parteDe, compararMeses, ritmoMes, objetivoAhorro, mesesCerrados, proponerLimites, esCifraFija, vencimientos, pagoFijo, filaQueYaCuenta, leerEntrada, entradaVacia, gastoHablado,
   categoriaHablada, copiaCaducada, avisoCopia, copiasSobrantes, nombreCopia, esCopia, MAXIMO_BARRAS, filasDeGasto, etiquetaFila, opcionesBarras, barrasVisibles, PARTIDAS_VIAJE, viajeDeMoneda,
-  repartoRecordado, recordarReparto, etiquetaReparto, avisoLimite, avisoCierre, textoCierre, mesAnterior,
+  repartoRecordado, recordarReparto, etiquetaReparto, avisoLimite, avisoCierre, ritmoDelMes, fraseRitmo, fijosParaRitmo, fraseAnioPasado, textoCierre, mesAnterior,
   filasSinFormulas, hojasPorAnio, serieDeHoja, hastaElQueViene, enlazarLejanos, unirHistorico, datosAnuales, datosDinero, marcasEje, etiquetasEje, formatoCorto, formatoMiles, formatoSigno, mesCorto, parametroGrafica,
 };

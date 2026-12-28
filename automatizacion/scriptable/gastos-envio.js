@@ -18,7 +18,30 @@ async function cambioBce(moneda, fechaIso, cache) {
   const estado = r.response ? r.response.statusCode : 0;
   if (estado === 404) return (cache[clave] = null); // el BCE no publica esa moneda
   if (estado >= 400) throw new Error(`BCE ${estado}`);
-  return (cache[clave] = lib.parseCsvBce(texto, fechaIso));
+  const valor = lib.parseCsvBce(texto, fechaIso);
+  if (valor) await recordarCambio(moneda, fechaIso, valor);
+  return (cache[clave] = valor);
+}
+
+// El último cambio que se ha sabido de cada moneda, para enseñar «≈ 41 €» al apuntar sin esperar a la red. No es del Excel: se queda en el iPhone.
+async function recordarCambio(moneda, dia, valor) {
+  try {
+    const cambios = ((await io.leerResumen("cambios", false)) || {}).cambios || {};
+    if (cambios[moneda] && cambios[moneda].dia >= dia) return;
+    cambios[moneda] = { cambio: valor, dia };
+    io.guardarResumen({ version: 1, cambios }, "cambios");
+  } catch (e) {} // es solo una ayuda
+}
+
+// Pide el cambio de hoy de las monedas de los viajes y de las que ya se han usado. Sin red no pasa nada: se enseña el último que se supo.
+async function refrescarCambios(ahora) {
+  const sabidos = ((await io.leerResumen("cambios", false).catch(() => null)) || {}).cambios || {};
+  const hoy = lib.fechaLocalIso(ahora);
+  const cache = {};
+  for (const moneda of new Set([...Object.keys(perfilMod.config().viajes || {}), ...Object.keys(sabidos)])) {
+    if (!moneda || moneda === "EUR" || (sabidos[moneda] && sabidos[moneda].dia === hoy)) continue;
+    await cambioBce(moneda, hoy, cache).catch(() => {});
+  }
 }
 
 // Apunta los gastos fijos que tocan ya. Devuelve los apuntados.
@@ -530,4 +553,4 @@ async function mesesAnteriores(ahora, cuantos) {
   return { resumenes, limites };
 }
 
-module.exports = { pausar, cuantosEsperan, configDelLibro, ponerPersona, apuntarFijos, arreglarIds, copiaSemanal, copiaAhora, mesesAnteriores, adelantar, enviar, actualizarResumen, resumenAlDia, actualizarResumenDe, actualizarHistorico, pedirHistorico, mostrarAnios, leerDelMes, cierreDeMes };
+module.exports = { refrescarCambios, pausar, cuantosEsperan, configDelLibro, ponerPersona, apuntarFijos, arreglarIds, copiaSemanal, copiaAhora, mesesAnteriores, adelantar, enviar, actualizarResumen, resumenAlDia, actualizarResumenDe, actualizarHistorico, pedirHistorico, mostrarAnios, leerDelMes, cierreDeMes };

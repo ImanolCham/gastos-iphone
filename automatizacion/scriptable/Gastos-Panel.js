@@ -26,6 +26,8 @@ const patrimonio = importModule("gastos-patrimonio");
 const seguir = importModule("gastos-seguir");
 const pedidos = importModule("panel-cola");
 const ajustes = importModule("panel-ajustes");
+// Los pagos en otra moneda que se quedaron sin euros porque el BCE no dio el cambio: hay que ponerlo a mano.
+const sinCambio = (x) => Object.values(x.formas || {}).filter((f) => f.sinCambio).length;
 const SIN_EXCEL = ["guardarEstilo", "volverEstilo", "guardarFoto", "quitarFoto", "copiarTexto", "pegarTexto"]; // no tocan el Excel: van al momento, también en pausa o sin conexión
 const cuestionario = importModule("gastos-cuestionario");
 const clasificar = importModule("gastos-clasificar");
@@ -262,6 +264,7 @@ async function leer(x, modo, ahora, pasada, avance, yaGuardado) {
   if (pasada.inversiones) despues.push(() => enlazarLoQueFalte(ahora)); // igual
   x.esperan = await envio.cuantosEsperan();
   x.avisos.mes = [x.t.aviso, x.esperan && !x.t.aviso && { texto: `${x.esperan} sin enviar al Excel · Se reintenta solo` }, x.t.sinCategoria && { texto: `${x.t.sinCategoria} sin categoría · Revisar ›`, lista: true },
+    sinCambio(x) && { texto: `${sinCambio(x)} sin cambio a euros · Revisar ›`, lista: true },
     (await pasada.nueva) && HAY_NUEVA].filter(Boolean);
   guardar();
   return despues;
@@ -580,6 +583,7 @@ async function main() {
     cierre = w.present(true).then(yaSeVe).then(quedarse);
     alAcabar(mandarFotos().catch(() => {}));
     alAcabar(ponerPrecios().catch(() => {})); // con la página ya a la vista, para no retrasarla
+    alAcabar(envio.refrescarCambios(new Date()).catch(() => {})); // el cambio de hoy, para el «≈ euros» del formulario
   }
   // Scriptable no deja quitar la X, y se toca sin querer: al cerrarse, la misma página se vuelve a abrir como estaba. Para salir se desliza
   // hacia arriba, como en cualquier app; para volver a Scriptable, la X dos veces seguidas. Así tampoco puede quedarse abriéndose sin parar.

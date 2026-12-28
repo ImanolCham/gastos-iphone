@@ -81,7 +81,7 @@ function porFilas(r) {
   return lista;
 }
 
-function mesDelPanel(mes, r, { eleccion, movs, ahora, personas, objetivo }) {
+function mesDelPanel(mes, r, { eleccion, movs, ahora, personas, objetivo, antes }) {
   const [a, m] = mes.split("-").map(Number);
   const dias = new Date(a, m, 0).getDate();
   const suyos = movs.filter((x) => x.mes === mes);
@@ -99,7 +99,9 @@ function mesDelPanel(mes, r, { eleccion, movs, ahora, personas, objetivo }) {
     const resto = b.gastado - suma(suyos.filter((x) => (x.tipo === "gasto" || x.tipo === "aparte") && b.categorias.includes(x.categoria)).map((x) => x.parte));
     const lineas = !b.categorias.length ? (e.fila ? [] : filas.map((f) => ({ etiqueta: lib.etiquetaFila(f), importe: r.filas[f] })))
       : Math.abs(resto) > 0.01 ? [{ etiqueta: "Escrito en el Excel, sin día", importe: resto }] : [];
-    barras.push(Object.assign(b, { lineas }));
+    // Lo mismo, el año pasado (solo meses cerrados): con la misma barra, y sin cifra si entonces no había nada en ella.
+    const deAntes = antes && lib.barrasVisibles([e], antes, true, personas)[0];
+    barras.push(Object.assign(b, { lineas }, deAntes && deAntes.gastado > 0.005 ? { antes: lib.redondear(deAntes.gastado) } : {}));
   }
   const filas = Object.entries(r.filas || {}).filter(([, v]) => v);
   const deBarras = new Set(barras.flatMap((b) => b.categorias));
@@ -113,8 +115,17 @@ function mesDelPanel(mes, r, { eleccion, movs, ahora, personas, objetivo }) {
   if (Math.abs(falta) > 0.01) demas.push({ etiqueta: aparte ? lib.etiquetaFila(aparte) : "Otros", importe: falta });
   const conDia = suma(porDia);
   return { mes, sinDatos: !!r.sinResumen && !r.pendientes, ingresos: r.ingresos || 0, gastos: r.gastos || 0, objetivo, ahorroPct: r.ingresos > 0 ? ((r.ingresos - r.gastos) / r.ingresos) * 100 : null,
-    tope: (r.ingresos || 0) * (1 - objetivo / 100), hoy: mes === lib.mesDe(ahora) ? ahora.getDate() : null, hueco: (new Date(a, m - 1, 1).getDay() + 6) % 7,
+    tope: (r.ingresos || 0) * (1 - objetivo / 100), hoy: mes === lib.mesDe(ahora) ? ahora.getDate() : null, hueco: (new Date(a, m - 1, 1).getDay() + 6) % 7, anioPasado: antes ? { mes: antes.mes, gastos: lib.redondear(antes.gastos) } : null,
     dias: suyos.length ? porDia : null, sinDia: (r.gastos || 0) - conDia, entero: movs.some((x) => x.mes < mes || (x.mes === mes && x.dia < 5)), barras, porFilas: porFilas(r), demas, movimientos: suyos };
+}
+
+// El mismo mes del año pasado, como lo lee mesDelPanel, o null: sin ese año, sin gastos entonces o sin lo de cada fila, no hay con qué comparar.
+function delAnioPasado(puntos, mes, limites) {
+  const antes = `${Number(mes.slice(0, 4)) - 1}${mes.slice(4)}`;
+  const p = puntos.find((x) => x.mes === antes);
+  if (!p || !p.filas || typeof p.gastos !== "number" || !(p.gastos > 0.005)) return null;
+  const g = lib.gastadoPorBarra(p.filas);
+  return Object.assign({}, p, { porEnviar: {} }, Object.fromEntries(lib.BARRAS.map((b) => [b.clave, { gastado: g[b.clave], limite: limites[b.clave] }])));
 }
 
 function mesesDelPanel({ t, eleccion, puntos, movs, ahora, personas, objetivo }) {
@@ -132,7 +143,7 @@ function mesesDelPanel({ t, eleccion, puntos, movs, ahora, personas, objetivo })
     for (const x of nuevos) if (x.tipo === "gasto") porEnviar[x.categoria] = (porEnviar[x.categoria] || 0) + x.parte;
     const r = Object.assign({}, p, { porEnviar, comparado: null, ingresos: (p.ingresos || 0) + deTipo("ingreso"), gastos: (p.gastos || 0) + deTipo("gasto") },
       Object.fromEntries(lib.BARRAS.map((b) => [b.clave, { gastado: g[b.clave] + suma(b.categorias.map((c) => porEnviar[c] || 0)), limite: limites[b.clave] }])));
-    return mesDelPanel(mes, r, { eleccion, movs, ahora, personas, objetivo });
+    return mesDelPanel(mes, r, { eleccion, movs, ahora, personas, objetivo, antes: delAnioPasado(puntos, mes, limites) });
   }).filter(Boolean);
 }
 

@@ -6,7 +6,7 @@ const ESTILO = `
 .par{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:0 0 12px}.par>.hoja{margin:0;min-width:0}
 .ira{display:block;width:100%;min-height:44px}.ira h2,.ira .gr{overflow-wrap:anywhere}.ira .gr{display:block}.ira h2{margin-bottom:6px}
 .par .gr,.catalogo>.medio .gr{font-size:clamp(17px,calc(6.2vw*var(--k)),calc(30px*var(--k)))}h1.saludo{min-width:0;overflow-wrap:anywhere}
-.tocahoy{background:var(--accion);color:var(--sobre)}.tocahoy p{margin:0;font-weight:600;text-wrap:balance}.tocahoy b{display:block;font-size:34px;line-height:1.2;margin:2px 0}
+.tocahoy{background:var(--accion);color:var(--sobre)}.tocahoy p{margin:0;font-weight:600;text-wrap:balance}.tocahoy small{display:block;margin-top:8px;color:inherit;opacity:.9}.tocahoy b{display:block;font-size:34px;line-height:1.2;margin:2px 0}
 .cols{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-top:12px}.cols .col{display:flex;flex-direction:column;justify-content:flex-end;height:80px}.cols .col i{display:block;min-height:2px;border-radius:5px 5px 2px 2px}.cols small{text-align:center}
 .propio h2,.propio .gr{overflow-wrap:anywhere}.propio>.pista{display:block}.propio>.lista{margin-top:8px}
 .rapidos{display:flex;flex-wrap:wrap;gap:8px}.rapidos>*{flex:1 1 40%;min-width:0;min-height:48px;display:flex;align-items:center;justify-content:center;padding:4px 12px;border-radius:var(--radio2);background:var(--pista);color:inherit;font-size:15px;font-weight:600;text-align:center;text-decoration:none;overflow-wrap:anywhere}
@@ -15,17 +15,17 @@ const ESTILO = `
 
 // Lo que se puede gastar hoy sin pasarse del tope para ahorrar. m: el mes en curso (panel-datos). fijos: los del iPhone de quien se mira, o
 // ninguno. De lo gastado hoy se descuenta todo: así, gastar por la mañana baja la cifra de hoy y no solo un poco la de cada día que queda.
+function parteDeFijo(f) {
+  const { opcion, personas, miParte } = f.forma || {};
+  if (opcion === "suyo") return 0;
+  if (opcion === "fija") return Number(miParte) || 0;
+  return (Number(f.importe) || 0) / (opcion === "medias" || opcion === "casa" ? 2 : opcion === "varios" ? personas || 1 : 1);
+}
 function puedesGastar(m, fijos) {
   if (!(m.ingresos > 0)) return { como: "sinIngresos", hoy: null, manana: null, pasado: 0 };
   const dias = new Date(Number(m.mes.slice(0, 4)), Number(m.mes.slice(5)), 0).getDate();
-  const parte = (f) => {
-    const { opcion, personas, miParte } = f.forma || {};
-    if (opcion === "suyo") return 0;
-    if (opcion === "fija") return Number(miParte) || 0;
-    return (Number(f.importe) || 0) / (opcion === "medias" || opcion === "casa" ? 2 : opcion === "varios" ? personas || 1 : 1);
-  };
   // Los que aún no han llegado: su día o, si el mes es más corto, el último.
-  const faltan = fijos.filter((f) => (f.moneda || "EUR") === "EUR" && Math.min(f.dia, dias) > m.hoy).reduce((s, f) => s + parte(f), 0);
+  const faltan = fijos.filter((f) => (f.moneda || "EUR") === "EUR" && Math.min(f.dia, dias) > m.hoy).reduce((s, f) => s + parteDeFijo(f), 0);
   const deHoy = m.dias ? m.dias[m.hoy - 1] || 0 : 0;
   const pasado = m.gastos + faltan - m.tope;
   const despues = dias - m.hoy; // los días que quedan sin contar hoy
@@ -136,11 +136,18 @@ function inicio({ h, form, justo, datos, ajustes, E, est, piezas, euros, enLista
   function hoyToca(m) {
     const { otros, modo } = datos();
     const mio = !otros.length || otros[0].modo === modo; // los fijos son de quien lleva este iPhone
-    const r = puedesGastar(m, mio ? (ajustes() || {}).fijos || [] : []);
-    if (r.como === "sinIngresos") return h`<p>Saldrá cuando entre el primer ingreso del mes</p>`;
-    if (r.como === "pasado") return loQueSale(r.pasado) > 0 ? h`<p>Este mes te pasas <b>${haciaAbajo(r.pasado)}</b> de lo que querías gastar</p>` : h`<p>Este mes ya has llegado a lo que querías gastar</p>`;
-    if (r.como === "bien") return h`<p>Hoy puedes gastar <b>${haciaAbajo(r.hoy)}</b> y acabas el mes ahorrando lo que querías</p>`;
-    return r.manana === null || loQueSale(r.manana) <= 0 ? h`<p>Por hoy ya está.</p>` : h`<p>Por hoy ya está. Desde mañana, <b>${haciaAbajo(r.manana)}</b> al día</p>`;
+    const fijos = mio ? (ajustes() || {}).fijos || [] : [];
+    const r = puedesGastar(m, fijos);
+    // A este paso: solo el mes en curso (m.hoy). Los fijos, los mismos que para «hoy puedes gastar».
+    const diasMes = new Date(Number(m.mes.slice(0, 4)), Number(m.mes.slice(5)), 0).getDate();
+    const ritmo = m.hoy ? ritmoDelMes({ hoy: m.hoy, diasMes, gastos: m.gastos, tope: m.ingresos > 0 ? m.tope : 0, fijos: fijos.filter((f) => (f.moneda || "EUR") === "EUR").map((f) => ({ dia: f.dia, parte: parteDeFijo(f) })) }) : null;
+    const frase = fraseRitmo(ritmo, euros);
+    const alFinal = frase ? h`<small>${frase}</small>` : "";
+    const con = (parrafo) => h`${parrafo}${alFinal}`;
+    if (r.como === "sinIngresos") return con(h`<p>Saldrá cuando entre el primer ingreso del mes</p>`);
+    if (r.como === "pasado") return con(loQueSale(r.pasado) > 0 ? h`<p>Este mes te pasas <b>${haciaAbajo(r.pasado)}</b> de lo que querías gastar</p>` : h`<p>Este mes ya has llegado a lo que querías gastar</p>`);
+    if (r.como === "bien") return con(h`<p>Hoy puedes gastar <b>${haciaAbajo(r.hoy)}</b> y acabas el mes ahorrando lo que querías</p>`);
+    return con(r.manana === null || loQueSale(r.manana) <= 0 ? h`<p>Por hoy ya está.</p>` : h`<p>Por hoy ya está. Desde mañana, <b>${haciaAbajo(r.manana)}</b> al día</p>`);
   }
 
   // Una cifra grande con su nombre. Tocarla lleva a donde está entera.
@@ -252,4 +259,4 @@ function inicio({ h, form, justo, datos, ajustes, E, est, piezas, euros, enLista
   // Quien no lo ha montado ni lo tiene en la barra no lo ve por ningún sitio.
   return { ver, dibujado, tocar, pedir, guardado, fallo, deshacer, esMio, decir, escribir: () => {}, hay: () => est().inicio !== null || est().pestanas.includes("inicio") };
 }
-module.exports = { inicio, puedesGastar, loPropio, ESTILO };
+module.exports = { inicio, puedesGastar, parteDeFijo, loPropio, ESTILO };

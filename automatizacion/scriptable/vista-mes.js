@@ -162,11 +162,18 @@ function vertical(w, t, ahora, barras, avisos) {
     texto(g, `  objetivo ${lib.formatoNumero(t.objetivo, Number.isInteger(t.objetivo) ? 0 : 1)} %`, 12, TENUE, false);
   }
 
+  // A este paso: una línea, solo en el mes en curso y con lo leído (sin datos no hay ritmo que decir).
+  const frase = t.sinResumen ? "" : lib.fraseRitmo(lib.ritmoDelMes({ hoy: ahora.getDate(), diasMes: dias, gastos: t.gastos, tope: t.ingresos > 0 ? tope : 0, fijos: t.fijosRitmo }), (n) => lib.formatoImporte(n, "EUR"), true);
+  if (frase) {
+    w.addSpacer(3);
+    texto(w, frase, 11, TENUE, false);
+  }
+
   const pasada = (b) => b.limite > 0 && Math.round(b.gastado) > Math.round(b.limite);
   const llena = (b) => (b.limite > 0 ? b.gastado / b.limite : 0);
   const orden = barras.slice().sort((a, b) => llena(b) - llena(a));
   const grupos = [["PASADAS DEL LÍMITE", orden.filter(pasada)], ["VAN BIEN", orden.filter((b) => !pasada(b))]].filter(([, x]) => x.length);
-  const queda = alto - 24 - 82 - 24 - grupos.length * 24 - barras.length * 23 - avisos * 32;
+  const queda = alto - 24 - 82 - 24 - grupos.length * 24 - barras.length * 23 - avisos * 32 - (frase ? 16 : 0);
   if (actual.length && queda >= 70) {
     const altura = Math.min(queda, 190);
     w.addSpacer(8);
@@ -265,6 +272,8 @@ async function construir() {
     if (alto - 76 - barras.length * 22 - [t.aviso, t.pendientes, t.reciente, nueva].filter(Boolean).length * 30 < 64) t.propuesta = null;
   }
   if (alta) {
+    // Los fijos, para no tomar el alquiler del día 1 por un ritmo; solo en la pestaña propia, que es de quien lleva este iPhone.
+    t.fijosRitmo = MODO ? [] : lib.fijosParaRitmo(((await io.leerResumen("fijos").catch(() => null)) || {}).fijos);
     vertical(w, t, ahora, barras, [t.aviso, t.pendientes, t.propuesta || t.sinCategoria, t.propuesta, t.reciente, nueva].filter(Boolean).length);
     return pie(w, t, nueva, true);
   }

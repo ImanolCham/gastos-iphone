@@ -16,11 +16,13 @@ function opcionDe(p) {
 // Lo que el formulario necesita saber de cada gasto que se puede tocar.
 function formaDe(p, { reglas, repartos, viajes }) {
   const pendiente = lib.faltaCategoria(p);
+  const sinCambio = lib.faltaCambio(p);
   const viaje = lib.viajeDeMoneda(p.moneda, viajes);
   const sugerida = !pendiente ? null : viaje ? lib.categoriaDe("viajes") : lib.buscarSugerencia(reglas, p.comercio);
   const recordado = pendiente && !viaje && lib.repartoRecordado(repartos, p.comercio, perfilMod.perfil().otro, sugerida);
   return { comercio: p.comercio, importe: p.importe || null, moneda: p.moneda || "EUR", categoria: pendiente ? null : p.categoria, sugerida: (recordado && recordado.categoria) || sugerida,
-    reparto: pendiente ? recordado ? opcionDe(recordado) : null : opcionDe(p), partida: p.etiqueta_viaje ? p.etiqueta_viaje.split(" · ").pop() : null, enMeses: pendiente || lib.sePuedeRepartir(p), fecha: lib.fechaLocalIso(new Date(p.fecha)) };
+    reparto: pendiente ? recordado ? opcionDe(recordado) : null : opcionDe(p), partida: p.etiqueta_viaje ? p.etiqueta_viaje.split(" · ").pop() : null, enMeses: pendiente || lib.sePuedeRepartir(p), fecha: lib.fechaLocalIso(new Date(p.fecha)),
+    ...(sinCambio ? { sinCambio: true } : {}), ...(p.cambio_a_mano && p.cambio_fijo ? { cambio: p.cambio_fijo } : {}) };
 }
 
 async function formas(revisables) {
@@ -37,7 +39,8 @@ async function opciones() {
   const habitual = {};
   for (const r of rapidas) if (!habitual[r.categoria] && lib.repartoVale(r, otro)) habitual[r.categoria] = opcionDe(r);
   const eran = Object.fromEntries(Object.keys(lib.CAMPOS).filter((c) => lib.CAMPOS[c].categoria && lib.suNombre(c)).map((c) => [lib.suNombre(c), lib.CAMPOS[c].categoria])); // para su dibujo
-  return { categorias: lib.CATEGORIAS_MENU, deViajes: lib.categoriaDe("viajes"), eran, casa: lib.CATEGORIAS_CASA, ingreso: lib.INGRESO_EXTRA, otro, habitual, sitios: sitios.filter((s) => lib.repartoVale(s, otro) && lib.CATEGORIAS_MENU.includes(s.categoria)).map((s) => ({ comercio: s.comercio, categoria: s.categoria, importe: s.importe, forma: opcionDe(s) })), viajes: perfilMod.config().viajes || {}, partidas: lib.PARTIDAS_VIAJE,
+  const cambios = ((await io.leerResumen("cambios", false).catch(() => null)) || {}).cambios || {};
+  return { cambios, categorias: lib.CATEGORIAS_MENU, deViajes: lib.categoriaDe("viajes"), eran, casa: lib.CATEGORIAS_CASA, ingreso: lib.INGRESO_EXTRA, otro, habitual, sitios: sitios.filter((s) => lib.repartoVale(s, otro) && lib.CATEGORIAS_MENU.includes(s.categoria)).map((s) => ({ comercio: s.comercio, categoria: s.categoria, importe: s.importe, forma: opcionDe(s) })), viajes: perfilMod.config().viajes || {}, partidas: lib.PARTIDAS_VIAJE,
     monedas: lib.MONEDAS, maximoMeses: lib.MAXIMO_MESES };
 }
 
@@ -70,6 +73,10 @@ async function preparar(pedido, p, ahora) {
     Object.assign(base, pedido.reparto ? { importe } : lib.conImporte(base, importe));
   }
   if (!base.importe) throw new Error("Falta el importe.");
+  if (cambia("cambio") && String(pedido.cambio || "").trim()) {
+    if (base.moneda === "EUR") throw new Error("El cambio solo vale para otras monedas.");
+    Object.assign(base, { cambio_fijo: lib.leerCambio(pedido.cambio), cambio_a_mano: true }); // la fila lo usa tal cual, sin pedirlo al BCE
+  }
   if (cambia("comercio")) base.comercio = String(pedido.comercio || "").trim() || base.comercio;
   let pago = base;
   if (cambia("categoria") || cambia("reparto") || cambia("partida")) {
