@@ -2,7 +2,17 @@
 
 Con esto, cada vez que pagas con Apple Pay el iPhone te pregunta qué era y lo apunta en tu Excel. Un widget te enseña cómo va el mes.
 
-Calcula una media hora. Hazlo en orden: cada paso necesita el anterior.
+## En resumen (lo mínimo, sin leer más)
+
+Necesitas un iPhone con Apple Pay, una cuenta personal de Microsoft y las apps gratis **Scriptable**, **Atajos**, **OneDrive** y **Excel** (abre Scriptable una vez).
+
+1. **Instalar.** En **Archivos**, toca **Instalar-Gastos.scriptable**, añádelo a Scriptable y ejecútalo. Cuando salga «Listo», toca **Seguir**.
+2. **Conectar.** Elige **Empiezo de cero**, entra con tu cuenta de Microsoft y contesta las nueve preguntas (vale con cifras aproximadas).
+3. **Que salte al pagar.** Toca **Añadir el atajo de los pagos**, ábrelo en **Atajos**, y en el bloque de Wallet enciende **Automatización**. Pulsa **▶**: debe salir «No ha llegado ningún pago».
+
+Con eso ya funciona. Los widgets, el panel y lo demás están más abajo, para cuando quieras.
+
+Si prefieres ir paso a paso, o algo no te sale, sigue la guía completa. Calcula una media hora. Hazlo en orden: cada paso necesita el anterior.
 
 | Paso | Qué haces | |
 |---|---|---|
@@ -46,14 +56,14 @@ Lo que no sepas se puede dejar para luego.
 
 1. En **Archivos**, toca **Instalar-Gastos.scriptable**. Si no se abre en Scriptable, usa el botón de compartir y elige Scriptable.
 2. Añádelo a tus scripts.
-3. En Scriptable, toca **Instalar-Gastos** para ejecutarlo. Debe salir **«Listo»**.
-4. Cierra Instalar-Gastos. Se borrará solo más adelante, cuando uses el panel.
+3. En Scriptable, toca **Instalar-Gastos** para ejecutarlo. Debe salir **«Listo»**: toca **Seguir** y pasas directo al paso 3, sin buscar nada.
+4. Instalar-Gastos se borrará solo más adelante, cuando uses el panel.
 
 **Si no se abre:** abre **Instalar-Gastos.txt**, selecciona todo y cópialo. En Scriptable toca **+**, pégalo en el editor vacío y toca **▶**.
 
 ## 3. Crea tu Excel y contesta
 
-1. En Scriptable, toca **Gastos-Alta**.
+1. Si vienes del paso 2, ya está abierto **Gastos-Alta** (si no, ábrelo en Scriptable).
 2. Elige **Empiezo de cero**.
 3. Toca **Abrir**, pega el código (ya está copiado) y entra con tu cuenta de Microsoft. Te pedirá permiso para leer y cambiar tus archivos: lo necesita para crear el Excel y escribir en él.
 4. Vuelve a Scriptable y toca **Sí, ya está**. Guarda **Gastos.xlsx** en tu OneDrive. Si ya tenías uno con ese nombre, te pregunta: nunca lo sustituye.
