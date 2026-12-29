@@ -102,7 +102,12 @@ function seguimiento({ h, justo, dia, pintar, lineas, inicial, alAnadir }) {
 
   // ---- Tocar, escribir y pedir
   const TOCAR = {
-    buscar: () => { poner({ que: "buscar", texto: "", resultados: null }); const c = document.getElementById("s-texto"); if (c) c.focus(); },
+    buscar: () => {
+      poner({ que: "buscar", texto: "", resultados: null });
+      const c = document.getElementById("s-texto");
+      if (c) c.focus({ preventScroll: true }); // sin esto, el iPhone se desplaza para enseñar la casilla y la pantalla sale ya bajada
+      setTimeout(() => window.scrollTo(0, 0), 350); // cuando ya ha salido el teclado
+    },
     ver: (v) => poner(ficha(v)),
     cerrar,
     tramo: (v) => { f.tramo = v; pintar(); },

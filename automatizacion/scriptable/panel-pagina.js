@@ -458,6 +458,21 @@ function pagina(datos, estado, otras, enCola, guardado, { formulario, inversione
     else if (campo) form.escribir(campo, e.target.value);
   };
   document.addEventListener("touchstart", () => {}, { passive: true }); // sin esto, iOS no enseña que se está pulsando
+  // Arrastrar hacia abajo estando arriba del todo = tocar el botón de actualizar.
+  let arrastre = null;
+  document.addEventListener("touchstart", (e) => {
+    const t = e.touches[0];
+    arrastre = e.touches.length === 1 && window.scrollY <= 0 && t ? { x: t.clientX, y: t.clientY } : null;
+  }, { passive: true });
+  document.addEventListener("touchend", (e) => {
+    const a = arrastre;
+    arrastre = null;
+    const t = e.changedTouches && e.changedTouches[0];
+    if (!a || !t || window.scrollY > 0) return;
+    const dy = t.clientY - a.y, dx = Math.abs(t.clientX - a.x);
+    const boton = document.querySelector("a.hora:not(.leyendo)");
+    if (dy >= 80 && dy > 2 * dx && boton && !document.activeElement.matches("input,textarea,select")) boton.click();
+  }, { passive: true });
   document.addEventListener("input", alEscribir);
   document.addEventListener("change", alEscribir);
   document.addEventListener("keydown", (e) => { if (e.key === "Enter" && (busca.escribiendo() || preg.abierto() || seg.escribiendo())) e.target.blur(); }); // cierra el teclado y deja ver lo encontrado, o el botón de seguir
