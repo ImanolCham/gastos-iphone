@@ -10,6 +10,8 @@ const K_REFRESH = "gastos_refresh";
 const K_ACCESO = "gastos_acceso";
 const K_LIBRO = "gastos_libro_base";
 const K_ALCANCE = "gastos_alcance";
+const K_CERROJO = "gastos_renovando"; // hora en que un script empezó a renovar la sesión; los demás esperan
+const K_FALLO = "gastos_sesion_fallo"; // por qué se perdió la última vez (ultimoFallo)
 const K_PAUSA = "gastos_pausa"; // desde cuándo no se toca el Excel (Gastos-Pausa)
 
 // codigo: por qué se ha parado, para el aviso del widget (lib.motivoParada).
@@ -172,19 +174,74 @@ async function tokenAcceso() {
     }
   }
   if (!haySesion()) throw new SinSesion("Sin sesión");
-  renovando = renovando || renovar().finally(() => { renovando = null; });
+  renovando = renovando || renovarSolo().finally(() => { renovando = null; });
   return renovando;
 }
 
 // Una sola renovación aunque la pidan varias lecturas a la vez: cada una gasta el permiso de la anterior.
 let renovando = null;
 
-async function renovar() {
+const esperar = (ms) => new Promise((resolve) => Timer.schedule(ms, false, resolve));
+
+function accesoValido() {
+  try {
+    const a = Keychain.contains(K_ACCESO) && JSON.parse(Keychain.get(K_ACCESO));
+    return a && a.caduca > Date.now() ? a.token : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+// El widget, el atajo y el panel son scripts distintos y pueden renovar a la vez. Si otro ya lo está haciendo (el cerrojo es
+// reciente), se espera a que acabe y se usa lo que haya dejado; el cerrojo caduca a los 30 s por si se quedó a medias.
+async function renovarSolo() {
+  for (let n = 0; n < 15; n++) {
+    const desde = Keychain.contains(K_CERROJO) ? Number(Keychain.get(K_CERROJO)) : 0;
+    if (!(Date.now() - desde < 30000)) break;
+    await esperar(1000);
+    const token = accesoValido();
+    if (token) return token;
+    if (!haySesion()) throw new SinSesion("La sesión ha caducado");
+  }
+  Keychain.set(K_CERROJO, String(Date.now()));
+  try {
+    return await renovar();
+  } finally {
+    if (Keychain.contains(K_CERROJO)) Keychain.remove(K_CERROJO);
+  }
+}
+
+function anotarFallo(t) {
+  Keychain.set(K_FALLO, JSON.stringify({ cuando: new Date().toISOString(), error: t.error || "", detalle: String(t.error_description || "").slice(0, 120) }));
+}
+
+// Lo último que dijo Microsoft al perder la sesión, para saber qué pasó si vuelve a pedirla: «invalid_grant · 28/12 09:12», o null.
+function ultimoFallo() {
+  try {
+    const f = Keychain.contains(K_FALLO) && JSON.parse(Keychain.get(K_FALLO));
+    if (!f) return null;
+    const d = new Date(f.cuando);
+    return `${f.error} · ${d.getDate()}/${d.getMonth() + 1} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  } catch (e) {
+    return null;
+  }
+}
+
+async function renovar(reintento = false) {
+  const usado = Keychain.get(K_REFRESH);
   const t = await postForm(`${AUTH}/token`, {
-    grant_type: "refresh_token", client_id: CLIENT_ID, scope: alcance(), refresh_token: Keychain.get(K_REFRESH),
+    grant_type: "refresh_token", client_id: CLIENT_ID, scope: alcance(), refresh_token: usado,
   });
   if (!t.access_token) {
     if (t.error === "invalid_grant") {
+      // Si mientras tanto otro script ha guardado un pase nuevo, ese es el bueno: no se borra, se usa.
+      const ahora = Keychain.contains(K_REFRESH) ? Keychain.get(K_REFRESH) : null;
+      if (ahora && ahora !== usado) {
+        const token = accesoValido();
+        if (token) return token;
+        if (!reintento) return renovar(true);
+      }
+      anotarFallo(t);
       Keychain.remove(K_REFRESH);
       throw new SinSesion("La sesión ha caducado");
     }
@@ -670,7 +727,7 @@ async function ajustarGrafico(hoja, datos) {
 
 module.exports = { hayLibro, crearLibro, esperarLibro, leerCuerpo, crearHoja, borrarHoja, escribirRango, vaciarRango, insertarFila, borrarFilas, darFormato, crearTabla, anadirATabla, crearGrafico, ajustarGrafico,
   leerFormulaNombre, escribirNombre, carpetaCopias, leerCopias, pedirCopia, falloCopia, borrarCopia, CARPETA_COPIAS,
-  SinSesion, haySesion, iniciarSesion, libroDeEnlace, crearEnlace, buscarLibros, cuenta, esElMismo, fijarLibro, copiarConexion, restaurarConexion,
+  SinSesion, haySesion, ultimoFallo, iniciarSesion, libroDeEnlace, crearEnlace, buscarLibros, cuenta, esElMismo, fijarLibro, copiarConexion, restaurarConexion,
   leerPersonas, leerNombresHojas, hojasOcultas, ensenarHoja, hayNombre, leerTabla, leerFila, leerIds, escribirIds, vaciarFila, rellenarFila, copiarFormulas, anadirFilas, leerHoja,
   leerNombre, leerSitios, leerFormulas, escribirFormulas, escribirHasta, conPlazo,
   ANIOS_A_LA_VISTA, NOMBRE_ANIOS, pausa, ponerPausa, saltarPausa, mirarLibro, baseLibro, modificado };

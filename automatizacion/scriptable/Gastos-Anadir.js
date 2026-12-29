@@ -13,6 +13,8 @@ const perfilMod = importModule("gastos-perfil");
 async function conectar() {
   const a = new Alert();
   a.title = "Aún no está conectado a tu Excel. ¿Conectar ahora?";
+  const fallo = graph.ultimoFallo();
+  if (fallo) a.message = `Lo último que dijo Microsoft: ${fallo}`;
   a.addAction("Conectar");
   a.addCancelAction("Luego");
   if ((await a.presentAlert()) !== 0) return;
