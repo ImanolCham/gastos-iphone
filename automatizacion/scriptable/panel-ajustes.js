@@ -128,14 +128,17 @@ const quien = (b) => b.clave || b.fila;
 
 async function barras() {
   const hoja = lib.hojaDe(perfilMod.config(), perfilMod.perfil().modo, new Date().getFullYear());
-  const opciones = lib.opcionesBarras(await graph.leerHoja(hoja, "A1:N150"));
+  const valores = await graph.leerHoja(hoja, "A1:N150");
+  const opciones = lib.opcionesBarras(valores);
   const antes = lib.barrasActuales(((await io.leerResumen("barras")) || {}).barras);
   const siguen = antes.filter((b) => opciones.some((o) => quien(o) === quien(b)));
-  return recordarVista("barras", { maximo: lib.MAXIMO_BARRAS, opciones: opciones.map((o) => ({ ...o, quien: quien(o) })), elegidas: (siguen.length ? siguen : opciones.slice(0, lib.BARRAS.length)).map((b) => ({ ...b, quien: quien(b) })) });
+  const suyas = (antes.find((b) => b.clave === "fijos") || {}).puestas;
+  return recordarVista("barras", { maximo: lib.MAXIMO_BARRAS, fijas: lib.opcionesFijos(valores, suyas), opciones: opciones.map((o) => ({ ...o, quien: quien(o) })), elegidas: (siguen.length ? siguen : opciones.slice(0, lib.BARRAS.length)).map((b) => ({ ...b, quien: quien(b) })) });
 }
 
-async function guardarBarras({ barras: elegidas }) {
+async function guardarBarras({ barras: elegidas, fijas }) {
   const barrasNuevas = elegidas.slice(0, lib.MAXIMO_BARRAS).map(({ clave, fila, etiqueta, limite }) => {
+    if (clave === "fijos" && Array.isArray(fijas)) return { clave, etiqueta, puestas: fijas.map(String) };
     if (clave) return { clave, etiqueta };
     const n = String(limite || "").trim() ? lib.parseNumero(String(limite)) : null;
     if (n !== null && !(n > 0)) throw new Error("El límite tiene que ser más de 0, o quedarse en blanco.");
@@ -143,7 +146,8 @@ async function guardarBarras({ barras: elegidas }) {
   });
   io.guardarResumen({ version: 1, barras: barrasNuevas }, "barras");
   const { barras: vista } = await vistas();
-  if (vista) await recordarVista("barras", { ...vista, elegidas: barrasNuevas.length ? barrasNuevas.map((b) => ({ ...b, quien: quien(b) })) : vista.opciones.slice(0, lib.BARRAS.length) });
+  const filasFijas = (barrasNuevas.find((b) => b.clave === "fijos") || {}).puestas;
+  if (vista) await recordarVista("barras", { ...vista, ...(filasFijas && vista.fijas ? { fijas: vista.fijas.map((o) => ({ ...o, puesta: filasFijas.includes(o.quien) })) } : {}), elegidas: barrasNuevas.length ? barrasNuevas.map((b) => ({ ...b, quien: quien(b) })) : vista.opciones.slice(0, lib.BARRAS.length) });
   return { hecho: barrasNuevas.length ? "Barras cambiadas" : "Vuelven las barras de siempre", refrescar: true };
 }
 

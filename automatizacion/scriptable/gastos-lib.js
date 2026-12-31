@@ -522,7 +522,7 @@ const BARRAS = [
   { clave: "transporte", etiqueta: "Coche y transp.", categorias: ["Gasolina", "Transporte"], filas: ["gasolina", "coche"], limite: 110 },
   { clave: "extras", etiqueta: "Extras", categorias: ["Extras"], filas: ["extras"], limite: 50 },
   { clave: "cuidado", etiqueta: "Cuidado", categorias: ["Cuidado personal", "Peluquería"], filas: ["cuidado", "peluqueria"], limite: 30 },
-  { clave: "fijos", etiqueta: "Fijos", categorias: [], filas: ["alquiler", "wifi", "luz"], limite: 170 },
+  { clave: "fijos", etiqueta: "Fijos", categorias: [], filas: ["alquiler", "wifi", "luz", "movil"], limite: 170 },
 ];
 
 // Viajes al extranjero: partidas por las que se pregunta. La moneda → nombre del viaje va en la configuración.
@@ -1008,10 +1008,18 @@ function etiquetaFila(nombre) {
   return t === "icloud" ? "iCloud" : t.charAt(0).toUpperCase() + t.slice(1);
 }
 
+// Las filas del Excel que se pueden poner en «Fijos» (las de gasto, sin la de viajes) y las que cuentan ahora: [{ quien, etiqueta, puesta }].
+function opcionesFijos(valores, elegidas) {
+  const nombres = filasDeGasto(valores).filter((n) => !esFilaAparte(n));
+  const puestas = Array.isArray(elegidas) ? elegidas : filasDeBarra({ clave: "fijos" }, Object.fromEntries(nombres.map((n) => [n, 0]))); // sin elegir: la casa
+  return nombres.map((n) => ({ quien: n, etiqueta: etiquetaFila(String(valores[buscarFila(valores, [n])][0])), puesta: puestas.includes(n) }));
+}
+
 // De qué filas de un mes sale lo gastado de una barra (la elegida en Gastos-Barras o una de BARRAS). Como en resumenDesdeValores,
 // de cada grupo de nombres vale el primero que esté.
 function filasDeBarra(e, filas) {
   if (e.fila) return [e.fila];
+  if (e.clave === "fijos" && Array.isArray(e.puestas)) return e.puestas.filter((f) => f in filas); // e.puestas: las que ha puesto él
   return ((BARRAS.find((b) => b.clave === e.clave) || {}).filas || []).map((k) => FILAS_RESUMEN[k].map(normalizarEtiqueta).find((f) => f in filas)).filter(Boolean);
 }
 
@@ -1402,7 +1410,9 @@ function barrasVisibles(eleccion, t, grande, personas = 1) {
   const lista = elegidas.map((e) => {
     if (e.clave) {
       const { categorias = [], etiqueta = e.etiqueta } = BARRAS.find((b) => b.clave === e.clave) || {};
-      return t[e.clave] && Object.assign({ etiqueta, categorias }, t[e.clave], { limite: t[e.clave].limite || null }, diferencia(t, categorias));
+      // Fijos con las filas que ha elegido él: se suman de las del mes, no de lo guardado.
+      const suyas = e.clave === "fijos" && Array.isArray(e.puestas) && t.filas ? { gastado: e.puestas.filter((f) => f in t.filas).reduce((s, f) => s + t.filas[f], 0) } : {};
+      return t[e.clave] && Object.assign({ etiqueta, categorias }, t[e.clave], suyas, { limite: t[e.clave].limite || null }, diferencia(t, categorias));
     }
     if (!(e.fila in t.filas)) return null; // esa pestaña no tiene la fila
     const clave = Object.keys(CATEGORIA_DE_FILA).find((k) => FILAS_RESUMEN[k].map(normalizarEtiqueta).includes(e.fila));
@@ -1710,7 +1720,7 @@ module.exports = { FILAS_RESUMEN, CATEGORIA_DE_FILA,
   planificarEnvio, filaVacia, idsPorArreglar, huellaDelAnio, normalizarEtiqueta, buscarFila, columnaMes, resumenDesdeValores,
   pendientesDeClasificar, listaRevision, porEnviar, pagoDesdeFila, repartoSobreFila, faltaCategoria, etiquetaRevision,
   letraColumna,
-  enlacePanel, enlaceAviso, BARRAS, CATEGORIAS_APARTE, filasDeBarra, gastadoPorBarra, esFilaAparte, parteDe, compararMeses, ritmoMes, objetivoAhorro, mesesCerrados, proponerLimites, esCifraFija, vencimientos, pagoFijo, filaQueYaCuenta, leerEntrada, entradaVacia, gastoHablado,
+  enlacePanel, enlaceAviso, BARRAS, CATEGORIAS_APARTE, filasDeBarra, opcionesFijos, gastadoPorBarra, esFilaAparte, parteDe, compararMeses, ritmoMes, objetivoAhorro, mesesCerrados, proponerLimites, esCifraFija, vencimientos, pagoFijo, filaQueYaCuenta, leerEntrada, entradaVacia, gastoHablado,
   categoriaHablada, copiaCaducada, avisoCopia, copiasSobrantes, nombreCopia, esCopia, MAXIMO_BARRAS, filasDeGasto, etiquetaFila, opcionesBarras, barrasVisibles, PARTIDAS_VIAJE, viajeDeMoneda,
   repartoRecordado, recordarReparto, etiquetaReparto, avisoLimite, avisoCierre, ritmoDelMes, fraseRitmo, fijosParaRitmo, fraseAnioPasado, textoCierre, mesAnterior,
   filasSinFormulas, hojasPorAnio, serieDeHoja, hastaElQueViene, enlazarLejanos, unirHistorico, datosAnuales, datosDinero, marcasEje, etiquetasEje, formatoCorto, formatoMiles, formatoSigno, mesCorto, parametroGrafica,

@@ -276,7 +276,16 @@ async function conPlazo(segundos, hacer) {
   }
 }
 
-async function pedir(metodo, ruta, cuerpo, base = baseLibro()) {
+// Si Microsoft dice que no puede leer el pase guardado (401), ese pase está estropeado: se tira y se pide uno nuevo, una vez. Un 401 no
+// ha tocado nada en el Excel, así que repetir también es seguro al escribir.
+function pase401(estado, mensaje, reintento) {
+  if (estado !== 401 || reintento) return false;
+  anotarFallo({ error: "pase_rechazado", error_description: mensaje });
+  if (Keychain.contains(K_ACCESO)) Keychain.remove(K_ACCESO);
+  return true;
+}
+
+async function pedir(metodo, ruta, cuerpo, base = baseLibro(), reintento = false) {
   const r = new Request(base + ruta);
   r.method = metodo;
   // Con un envío de gastos en marcha, nada puede acabar después de que otro script tome su cerrojo: 25 s desde el límite, como mucho.
@@ -294,6 +303,7 @@ async function pedir(metodo, ruta, cuerpo, base = baseLibro()) {
   }
   if (estado >= 400) {
     const mensaje = (json && json.error && json.error.message) || String(texto).slice(0, 200);
+    if (pase401(estado, mensaje, reintento)) return pedir(metodo, ruta, cuerpo, base, true);
     const err = new Error(`Excel (${estado}): ${mensaje}`);
     err.estado = estado;
     throw err;
@@ -301,7 +311,7 @@ async function pedir(metodo, ruta, cuerpo, base = baseLibro()) {
   return { json, cabeceras: (r.response && r.response.headers) || {} };
 }
 
-async function pedirGraph(ruta, cabeceras = {}, mas = {}) {
+async function pedirGraph(ruta, cabeceras = {}, mas = {}, reintento = false) {
   const r = new Request(`${GRAPH}${ruta}`);
   r.timeoutInterval = 25;
   Object.assign(r, mas);
@@ -316,6 +326,7 @@ async function pedirGraph(ruta, cabeceras = {}, mas = {}) {
   }
   if (estado >= 400 || !json) {
     const detalle = (json && json.error && json.error.message) || String(texto).slice(0, 200);
+    if (pase401(estado, detalle, reintento)) return pedirGraph(ruta, cabeceras, mas, true);
     throw Object.assign(new Error(`OneDrive (${estado}): ${detalle}`), { estado });
   }
   return json;

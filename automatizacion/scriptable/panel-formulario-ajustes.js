@@ -22,6 +22,7 @@ function ajustes({ h, justo, hay, poner, pintar, dia, fijo, empezada, fuera }) {
       return [l.clave, era && f.escrito[l.clave] !== enTexto(era.limite) ? f.escrito[l.clave] : enTexto(l.limite)];
     }));
     if (r.elegidas && !(antes && JSON.stringify(antes.elegidas) !== JSON.stringify(f.elegidas))) f.elegidas = r.elegidas.map((b) => Object.assign({}, b));
+    if (r.fijas && !(antes && antes.fijas && JSON.stringify(antes.fijas.filter((x) => x.puesta).map((x) => x.quien)) !== JSON.stringify(f.fijas))) f.fijas = r.fijas.filter((x) => x.puesta).map((x) => x.quien);
     f.r = r;
   }
 
@@ -77,11 +78,12 @@ function ajustes({ h, justo, hay, poner, pintar, dia, fijo, empezada, fuera }) {
       ${limites.some((l) => l.enlazado) ? h`<p class="q" style="margin:0 14px">${limites.filter((l) => l.enlazado).map((l) => l.etiqueta).join(", ")}: en tu Excel ${limites.filter((l) => l.enlazado).length === 1 ? "sale" : "salen"} de una fórmula. Si lo cambias aquí, dejará de seguirla.</p>` : ""}`;
   }
 
-  function verBarras({ opciones, maximo }) {
+  function verBarras({ opciones, maximo, fijas }) {
     const puesto = (o) => f.elegidas.findIndex((b) => b.quien === o.quien);
     const filas = f.elegidas.filter((b) => b.fila);
     return h`<p class="q" style="margin:0 14px 10px">Toca en el orden en que quieras verlas: ${f.elegidas.length} de ${maximo}. En el widget mediano salen las dos primeras.</p>
       <section class="hoja"><div class="opc">${opciones.map((o) => { const i = puesto(o); return h`<button data-ir="a.barra:${o.quien}" class="${i >= 0 ? "si" : ""}" aria-pressed="${String(i >= 0)}">${i >= 0 ? `${i + 1}. ` : ""}${o.etiqueta}</button>`; })}</div></section>
+      ${fijas && fijas.length && f.elegidas.some((b) => b.clave === "fijos") ? h`<section class="hoja"><h2>Qué cuenta como «Fijos»</h2><p class="q" style="margin:0 14px 10px">Toca para poner o quitar: alquiler, suscripciones, lo que apartas a los botes…</p><div class="opc">${fijas.map((o) => { const si = (f.fijas || []).includes(o.quien); return h`<button data-ir="a.fija:${o.quien}" class="${si ? "si" : ""}" aria-pressed="${String(si)}">${o.etiqueta}</button>`; })}</div></section>` : ""}
       ${filas.length ? h`<section class="hoja"><h2>Límite, si quieres barra</h2>${filas.map((b) => h`<label class="ajuste"><span>${b.etiqueta}</span><input data-campo="a.fila:${b.quien}" inputmode="decimal" autocomplete="off" placeholder="Sin límite" value="${typeof b.limite === "number" ? enTexto(b.limite) : b.limite || ""}"></label>`)}</section>` : ""}
       <a class="boton" href="#" data-pide="a.siempre" style="padding:0 6px">Volver a las de siempre</a>`;
   }
@@ -114,6 +116,7 @@ function ajustes({ h, justo, hay, poner, pintar, dia, fijo, empezada, fuera }) {
     cerrar, propuesta: (c) => { f.escrito[c] = String(f.r.limites.find((l) => l.clave === c).propuesta); pintar(); },
     // Quitar una y volver a ponerla cambia su orden, no su límite.
     barra: (q) => { const i = f.elegidas.findIndex((b) => b.quien === q); if (i >= 0) [f.quitadas[q]] = f.elegidas.splice(i, 1); else if (f.elegidas.length < f.r.maximo) f.elegidas.push(Object.assign({}, f.quitadas[q] || f.r.opciones.find((o) => o.quien === q))); pintar(); },
+    fija: (q) => { const i = (f.fijas || []).indexOf(q); if (i >= 0) f.fijas.splice(i, 1); else (f.fijas = f.fijas || []).push(q); pintar(); },
     fijo: (id) => fijo(hay().fijos.find((x) => x.id === id) || null),
   };
 
@@ -150,7 +153,7 @@ function ajustes({ h, justo, hay, poner, pintar, dia, fijo, empezada, fuera }) {
     }
     if (accion === "lista") return mandar(f.r.lista[Number(v)][2], f.r.mientras);
     if (accion === "siempre") return mandar({ que: "guardarBarras", barras: [] });
-    if (f.r.opciones) return f.elegidas.length ? mandar({ que: "guardarBarras", barras: f.elegidas }) : falta("Elige al menos una.");
+    if (f.r.opciones) return f.elegidas.length ? mandar({ que: "guardarBarras", barras: f.elegidas, fijas: f.r.fijas ? f.fijas : undefined }) : falta("Elige al menos una.");
     const cambios = Object.fromEntries(f.r.limites.filter((l) => f.escrito[l.clave] !== enTexto(l.limite)).map((l) => [l.clave, f.escrito[l.clave]]));
     if (!Object.keys(cambios).length) return cerrar(), null;
     const vale = (texto) => { try { return !texto.trim() || parseNumero(texto) >= 0; } catch (e) { return false; } };
