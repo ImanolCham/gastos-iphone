@@ -74,7 +74,7 @@ function botes({ h, justo, enLista, datos, deQuien, pintar, dia, de, cola, viaje
       const cambio = n === null ? 0 : n - saldo(b);
       return `Ahora hay ${justo(saldo(b))}${Math.abs(cambio) < 0.005 ? "" : `. Se ${cambio > 0 ? "suman" : "quitan"} ${justo(Math.abs(cambio))}`}`;
     }
-    if (f.que === "editar") { const x = apunteDe(); return x && n ? `Quedarán ${justo(saldo(b) - x.importe + (x.importe < 0 ? -n : n))}` : ""; }
+    if (f.que === "editar") { const x = apunteDe(); return x && n !== null && (n || x.que === "Ya lo tenía") ? `Quedarán ${justo(saldo(b) - x.importe + (x.importe < 0 ? -n : n))}` : ""; }
     return n ? `Quedarán ${justo(saldo(b) + (f.que === "apartar" ? n : -n))}` : `Ahora hay ${justo(saldo(b))}`;
   }
 
@@ -268,7 +268,8 @@ function botes({ h, justo, enLista, datos, deQuien, pintar, dia, de, cola, viaje
     if (que === "cerrar") return !f.como ? { mal: "Elige qué hacer." } : f.como === "pasar" && !a ? { mal: "Elige a qué bote va." } : { campos: { bote, como: f.como, ...(f.como === "pasar" ? { a } : {}) }, texto: `Cerrar ${bote}` };
     if (que === "pasar" && !a) return { mal: "Elige a qué bote va." };
     if (que === "ajustar") return n === null ? { mal: "Pon cuánto hay." } : Math.abs(n - saldo(b)) < 0.005 ? { mal: `En «${bote}» ya hay ${justo(n)}.` } : { campos: { bote, importe, dia: hoy() }, texto: `${bote}: corregir a ${justo(n)}` };
-    if (!n) return { mal: "Pon cuánto." };
+    const inicial = que === "editar" && x && x.que === "Ya lo tenía"; // ese puede quedar en 0
+    if (!n && !(inicial && n === 0)) return { mal: "Pon cuánto." };
     if (que === "pasar") return n > saldo(b) + 0.004 ? { mal: `En «${bote}» solo hay ${justo(saldo(b))}.` } : { campos: { bote, importe, a }, texto: `Pasar ${justo(n)} de ${bote}` };
     if (!f.dia || f.dia > hoy()) return { mal: "Pon el día. No puede ser futuro." };
     if (que === "editar") return { campos: { bote, apunte, importe, concepto, dia: f.dia }, texto: `Corregir de ${bote}: ${justo(n)}` };

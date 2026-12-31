@@ -903,7 +903,8 @@ function crear(quien) {
         return { quitar: ids, texto: `Borrado · ${x.bote}: ${euros(Math.abs(x.importe))}` };
       }
       if (x.que === PASAR) throw noVale("Lo que se pasa de un bote a otro no se corrige: bórralo y hazlo otra vez.");
-      const importe = leerImporte(p.importe);
+      // «Ya lo tenía» puede quedar en 0 (el bote empieza sin nada); lo demás, no: un apunte de 0 € no es nada.
+      const importe = x.que === INICIAL ? leerTotal(p.importe) : leerImporte(p.importe);
       comprobarDia(estado, p.dia, hoy);
       return { editar: [{ id: x.id, dia: p.dia, importe: x.importe < 0 ? -importe : importe, concepto: limpiarConcepto(p.concepto) }], texto: `Cambiado · ${x.bote}: ${euros(importe)}` };
     }

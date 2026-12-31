@@ -522,7 +522,7 @@ const BARRAS = [
   { clave: "transporte", etiqueta: "Coche y transp.", categorias: ["Gasolina", "Transporte"], filas: ["gasolina", "coche"], limite: 110 },
   { clave: "extras", etiqueta: "Extras", categorias: ["Extras"], filas: ["extras"], limite: 50 },
   { clave: "cuidado", etiqueta: "Cuidado", categorias: ["Cuidado personal", "Peluquería"], filas: ["cuidado", "peluqueria"], limite: 30 },
-  { clave: "fijos", etiqueta: "Fijos", categorias: [], filas: ["alquiler", "wifi", "luz", "movil"], limite: 170 },
+  { clave: "fijos", etiqueta: "Fijos", categorias: [], filas: ["alquiler", "wifi", "luz"], limite: 170 },
 ];
 
 // Viajes al extranjero: partidas por las que se pregunta. La moneda → nombre del viaje va en la configuración.
