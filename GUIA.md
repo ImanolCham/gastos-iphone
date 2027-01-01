@@ -31,7 +31,7 @@ Si prefieres ir paso a paso, o algo no te sale, sigue la guía completa. Calcula
 - **Gastos.xlsx**: el Excel, vacío. No tienes que hacer nada con él: el iPhone guarda uno igual en tu OneDrive.
 - **Instalar-Gastos.scriptable**: el instalador. Lleva dentro todos los scripts.
 - **Instalar-Gastos.txt**: el mismo instalador en texto, por si el otro no se abre.
-- **Scripts/**: los 22 scripts sueltos. No los necesitas si el instalador funciona.
+- **Scripts/**: los 23 scripts sueltos. No los necesitas si el instalador funciona.
 
 ## Qué necesitas
 
@@ -341,4 +341,4 @@ Lo que quizá no tengas puesto:
 - **El widget dice «En pausa»:** tócalo y elige **Reanudar**.
 - **Al aportar a un bote dice «hay un texto donde va la cifra de este mes»:** abre el Excel, ve a la pestaña y la casilla que te dice, pon un número (un 0 vale) y vuelve a probar.
 - **No encuentra un ISIN:** cópialo otra vez de su ficha. Si sigue sin salir, usa **No tiene ISIN** y pon su valor a mano.
-- **El instalador no funciona:** añade a Scriptable los 22 archivos de la carpeta **Scripts**, sin cambiarles el nombre, y sigue por el paso 3.
+- **El instalador no funciona:** añade a Scriptable los 23 archivos de la carpeta **Scripts**, sin cambiarles el nombre, y sigue por el paso 3.
